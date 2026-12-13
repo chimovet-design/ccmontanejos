@@ -149,6 +149,11 @@ const querida=()=>(broma("🔋","¡A disfrutar de la querida!","Con motor y sin 
 const pueb=b=>String(b.pueblo||"").replace(/\s*\(.*\)\s*/,"").trim()||"—";
 const ordBar=(a,b)=>pueb(a).localeCompare(pueb(b),"es")||a.nombre.localeCompare(b.nombre,"es");
 const optBar=(b,sel)=>`<option value="${esc(b.id)}" ${sel?"selected":""}>${esc(pueb(b))} · ${esc(b.nombre)}${nota(b)?" · "+fmtN(nota(b))+"★":""}</option>`;
+const DIASC=["domingo","lunes","martes","miércoles","jueves","viernes","sábado"];
+const descDias=b=>String(b?.descanso||"").split(",").map(x=>x.trim()).filter(x=>/^[0-6]$/.test(x)).map(Number);
+const txtDesc=b=>{const d=descDias(b);return d.length?d.sort((x,y)=>((x+6)%7)-((y+6)%7)).map(i=>DIASC[i]).join(", "):""};
+const cierraEse=(b,f)=>!!(b&&f&&descDias(b).includes(parseD(f).getDay()));
+const avisoCierre=(b,f)=>cierraEse(b,f)?`<div class="wxav n2" style="margin-top:6px"><span>🚫</span><div><b>${esc(b.nombre)} suele cerrar los ${esc(DIASC[parseD(f).getDay()])}</b><small>Es su día de descanso. Llamad antes${b.tel?" ("+esc(b.tel)+")":""} o elegid otro bar.</small></div></div>`:"";
 const COLN=["#2e7d32","#1e6fd9","#e08a00","#c62828"];
 function htmlAvisosWx(R,corto){if(!R)return "";if(R.fuera)return `<div class="muted">La previsión aparece unos 15 días antes.</div>`;
   if(!R.avisos.length)return `<div class="wxok">✅ Sin avisos de tiempo para esa salida.</div>`;
@@ -173,7 +178,7 @@ function formRapida(){
   <div class="two"><label>Hora<input type="time" id="rHor" value="07:00"></label><label>Km (aprox.)<input id="rKm" type="number" inputmode="decimal" placeholder="40"></label></div>
   ${selPunto("rPun","").replace("Punto de salida","Salimos desde")}
   <label>Ruta del club (opcional)<select id="rRuta"><option value="">— A la aventura —</option>${rutas.map(r=>`<option value="${esc(r.id)}">${esc(r.nombre)}${r.km?" · "+esc(r.km)+" km":""}</option>`).join("")}</select></label>
-  ${segAlm("rSegAlm",true)}<label id="rAlmL">¿Dónde almorzamos?<select id="rAlm"><option value="">Por decidir</option>${D.bares.filter(b=>b.tipo!=="cerveza").sort(ordBar).map(b=>optBar(b,false)).join("")}</select></label>
+  ${segAlm("rSegAlm",true)}<label id="rAlmL">¿Dónde almorzamos?<select id="rAlm"><option value="">Por decidir</option>${D.bares.filter(b=>b.tipo!=="cerveza").sort(ordBar).map(b=>optBar(b,false)).join("")}</select></label><div id="rAlmAv"></div>
   <label>Algo más (opcional)<input id="rNot" maxlength="140" placeholder="Ritmo tranquilo, almuerzo en Cirat…"></label>
   <div id="wxForm"></div>
   <div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="rOk">Publicar y avisar</button></div><p class="err" id="rErr"></p></form>`;
@@ -183,6 +188,7 @@ function formRapida(){
   $("rSegAlm").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.alm=b.dataset.al==="1";if(!F.alm)desmayao();[...$("rSegAlm").children].forEach(x=>x.classList.toggle("on",x===b));$("rAlmL").style.display=F.alm?"":"none";const r=ruta($("rRuta").value);if(F.alm&&r?.almuerzo_id&&!$("rAlm").value)$("rAlm").value=r.almuerzo_id};
   $("rRuta").onchange=()=>{const r=ruta($("rRuta").value);if(!r)return;if(r.km)$("rKm").value=r.km;if(r.modalidad&&MOD[r.modalidad]){F.mod=r.modalidad;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x.dataset.m===F.mod))}};
   wxVivo(()=>{const r=ruta($("rRuta").value);return{fecha:$("rFec").value,hora:$("rHor").value,km:$("rKm").value||r?.km,modalidad:F.mod,gpx_url:r?.gpx_url||null,ruta_id:$("rRuta").value}},["rFec","rHor","rKm","rRuta","segMod","segDia"]);
+  const avR=()=>{const e=$("rAlmAv");if(e)e.innerHTML=F.alm?avisoCierre(bar($("rAlm").value),$("rFec").value):""};["rAlm","rFec","rRuta"].forEach(id=>$(id)?.addEventListener("change",()=>setTimeout(avR,30)));$("rSegAlm").addEventListener("click",()=>setTimeout(avR,30));
   bromasForm("rHor","rKm");$("rRuta").addEventListener("change",()=>{if(+$("rKm").value>100)paliza()});
   $("fRap").onsubmit=async e=>{e.preventDefault();if($("rHor").value>"07:00"&&!$("rHor").dataset.gandul)gandul();$("rOk").disabled=true;$("rErr").textContent="";
     const r=ruta($("rRuta").value);
@@ -402,7 +408,7 @@ function vSalida(id){
   if(links.length)h+=`<div class="btns" style="margin-bottom:12px">${links.join("")}</div>`;
   h+=`<div class="card"><h3 style="margin-bottom:8px">El día</h3><div class="tl">
    <div><div class="dot"><i style="background:#161a14"></i><u></u></div><div class="tx"><b>${esc(s.hora||"")} · Salida</b><div class="muted">${esc(s.punto||"Montanejos")}</div></div></div>
-   ${sinAlm(s)?"":`<div><div class="dot"><i style="background:${m.c}"></i><u></u></div><div class="tx"><b>Almuerzo${b?" en "+esc(b.nombre):""}</b><div class="muted">${b?esc(b.pueblo||"")+" · "+(nota(b)?fmtN(nota(b))+" ★ del club":"sin valorar")+(b.tel?` · <a href="tel:${esc(b.tel.replace(/\s/g,""))}">${esc(b.tel)}</a>`:""):esc(s.almuerzo_txt||"Por decidir")}</div>${b?`<a href="#bar-${esc(b.id)}" style="font-size:13px">Ver bar y valorar</a>`:""}</div></div>`}
+   ${sinAlm(s)?"":`<div><div class="dot"><i style="background:${m.c}"></i><u></u></div><div class="tx"><b>Almuerzo${b?" en "+esc(b.nombre):""}</b><div class="muted">${b?esc(b.pueblo||"")+" · "+(nota(b)?fmtN(nota(b))+" ★ del club":"sin valorar")+(b.tel?` · <a href="tel:${esc(b.tel.replace(/\s/g,""))}">${esc(b.tel)}</a>`:""):esc(s.almuerzo_txt||"Por decidir")}</div>${b?`<a href="#bar-${esc(b.id)}" style="font-size:13px">Ver bar y valorar</a>`:""}${avisoCierre(b,s.fecha)}</div></div>`}
    <div><div class="dot"><i style="background:#e8a317"></i></div><div><b>Cerveza al acabar${c?" en "+esc(c.nombre):""}</b><div class="muted">${c?esc(c.pueblo||""):"Por decidir"}</div></div></div></div></div>`;
   if(!sinAlm(s)&&(b||s.almuerzo_txt))h+=htmlListaAlm("sal-"+s.id,b,s);
   if(vot)h+=htmlVotacion(vot);
@@ -446,7 +452,7 @@ function formSalida(s){
   <div class="muted" id="gpxInfo">${F.gpx?"Ya tiene GPX. Sube otro para cambiarlo.":"Sin GPX: la salida saldrá como «A la aventura»."}</div>
   <label>Enlace de la ruta (Strava, Wikiloc, Komoot…)<input id="sEnl" type="url" maxlength="300" value="${esc(s?.enlace||"")}" placeholder="https://www.strava.com/routes/…"></label>
   ${segAlm("segAlm",s?!sinAlm(s):true)}<div id="almBox" ${!s||!sinAlm(s)?"":"hidden"}><label>Almuerzo<select id="sAlm"><option value="">Por decidir</option>${al.map(b=>optBar(b,s?.almuerzo_id===b.id)).join("")}</select></label>
-  <button type="button" class="btn" id="bRec" style="width:100%;margin-top:8px">Recomiéndame un almuerzo</button><div id="recs"></div></div>
+  <div id="sAlmAv"></div><button type="button" class="btn" id="bRec" style="width:100%;margin-top:8px">Recomiéndame un almuerzo</button><div id="recs"></div></div>
   <label>Cerveza al acabar<select id="sCer"><option value="">Por decidir</option>${ce.map(b=>optBar(b,s?.cerveza_id===b.id)).join("")}</select></label>
   <label>Enlace de seguimiento en vivo (Garmin LiveTrack, Strava Beacon)<input id="sLiv" type="url" maxlength="300" value="${esc(s?.livetrack||"")}"></label>
   <div class="two"><label>Plazas máx. (opcional)<input id="sPlz" type="number" inputmode="numeric" value="${esc(s?.plazas||"")}"></label><span></span></div>
@@ -461,6 +467,7 @@ function formSalida(s){
   $("recs").onclick=e=>{const b=e.target.closest("[data-rec]");if(b){$("sAlm").value=b.dataset.rec;$("recs").innerHTML=""}};
   $("segAlm").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.alm=b.dataset.al==="1";if(!F.alm)desmayao();[...$("segAlm").children].forEach(x=>x.classList.toggle("on",x===b));$("almBox").hidden=!F.alm};
   wxVivo(()=>({fecha:$("sFec").value,hora:$("sHor").value,km:$("sKm").value,modalidad:F.mod,gpx_url:F.gpx,ruta_id:$("sRuta").value,almuerzo_id:F.alm?$("sAlm").value:null}),["sFec","sHor","sKm","sRuta","sGpx","segMod"]);
+  const avS=()=>{const e=$("sAlmAv");if(e)e.innerHTML=avisoCierre(bar($("sAlm").value),$("sFec").value)};["sAlm","sFec","sRuta"].forEach(id=>$(id)?.addEventListener("change",()=>setTimeout(avS,30)));avS();
   bromasForm("sHor","sKm");$("sRuta").addEventListener("change",()=>{if(+$("sKm").value>100)paliza()});
   $("fSal").onsubmit=async e=>{e.preventDefault();if(!F.id&&$("sHor").value>"07:00"&&!$("sHor").dataset.gandul)gandul();$("sOk").disabled=true;$("sErr").textContent="";
     const row={modalidad:F.mod,ruta_id:$("sRuta").value||null,titulo:$("sTit").value.trim(),fecha:$("sFec").value,hora:$("sHor").value,punto:valPunto("sPun"),km:$("sKm").value||null,desnivel:$("sDes").value||null,nivel:$("sNiv").value||null,ritmo:$("sRit").value.trim()||null,gpx_url:F.gpx,enlace:safeUrl($("sEnl").value.trim())||null,almuerzo_id:F.alm?($("sAlm").value||null):null,almuerzo_txt:F.alm?(sinAlm(F.id&&D.salidas.find(x=>x.id===F.id))?null:(D.salidas.find(x=>x.id===F.id)?.almuerzo_txt||null)):SINALM,cerveza_id:$("sCer").value||null,livetrack:safeUrl($("sLiv").value.trim())||null,plazas:$("sPlz").value||null,notas:$("sNot").value.trim()||null};
@@ -592,7 +599,7 @@ function vBar(id){
   const b=bar(id);if(!b){location.hash="#bares";return}
   const rs=D.resenas.filter(r=>r.bar_id===b.id),mia=rs.find(r=>r.device===me.device),n=nota(b);
   const cat=k=>{const v=rs.map(r=>r[k]).filter(Boolean);return v.length?fmtN(v.reduce((a,c)=>a+c,0)/v.length):"—"};
-  let h=`<div class="card"><div class="row sp"><div><h3 style="font-size:22px">${esc(b.nombre)}</h3><div class="muted">${esc(b.direccion||b.pueblo||"")}</div></div><div style="text-align:right"><b style="font-size:26px">${fmtN(n)}</b><div class="muted">${rs.length} reseñas</div></div></div>
+  let h=`<div class="card"><div class="row sp"><div><h3 style="font-size:22px">${esc(b.nombre)}</h3><div class="muted">${esc(b.direccion||b.pueblo||"")}</div>${txtDesc(b)?`<div style="margin-top:4px;font-size:14px">🚫 <b>Descanso:</b> ${esc(txtDesc(b))}</div>`:""}</div><div style="text-align:right"><b style="font-size:26px">${fmtN(n)}</b><div class="muted">${rs.length} reseñas</div></div></div>
   <div class="stats" style="grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 0 0"><div><b>${cat("almuerzo")}</b><span>almuerzo</span></div><div><b>${cat("precio")}</b><span>precio</span></div><div><b>${cat("trato")}</b><span>trato</span></div><div><b>${cat("bicis")}</b><span>bicis</span></div></div>
   <div class="btns" style="margin-top:10px">${b.tel?`<a class="btn sm" href="tel:${esc(b.tel.replace(/\s/g,""))}">Llamar · ${esc(b.tel)}</a>`:""}${safeUrl(b.maps)?`<a class="btn sm" href="${esc(b.maps)}" target="_blank" rel="noopener">Cómo llegar</a>`:b.lat?`<a class="btn sm" href="https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lon}" target="_blank" rel="noopener">Cómo llegar</a>`:""}</div></div>`;
   if(b.lat)h+=`<div class="card" style="padding:8px"><div class="map" id="mapB" style="height:180px"></div></div>`;
@@ -609,6 +616,7 @@ function vBar(id){
 function formBar(b,ll){
   $("pane").innerHTML=`<h2>${b?"Editar sitio":"Añadir sitio"}</h2><form class="f" id="fBar"><div class="two"><label>Tipo<select id="bTipo"><option value="almuerzo">Almuerzo</option><option value="cerveza" ${(b?.tipo||tipoBar)==="cerveza"?"selected":""}>Cerveza al acabar</option><option value="ambos" ${b?.tipo==="ambos"?"selected":""}>Almuerzo y cerveza</option></select></label><label>Pueblo<input id="bPue" maxlength="60" value="${esc(b?.pueblo||"")}"></label></div>
   <label>Nombre<input id="bNom" required maxlength="80" value="${esc(b?.nombre||"")}"></label><label>Dirección<input id="bDir" maxlength="120" value="${esc(b?.direccion||"")}"></label><label>Teléfono<input id="bTel" type="tel" maxlength="20" value="${esc(b?.tel||"")}"></label>
+  <div><div style="font-size:14px;font-weight:600;margin-bottom:4px">Día(s) de descanso</div><div class="diasdesc">${[1,2,3,4,5,6,0].map(i=>`<label><input type="checkbox" value="${i}" ${descDias(b).includes(i)?"checked":""}>${DIASC[i].slice(0,3)}</label>`).join("")}</div></div>
   <label>Enlace de Google Maps<input id="bMap" type="url" maxlength="300" value="${esc(b?.maps||"")}" placeholder="https://maps.app.goo.gl/…"></label>
   <div class="two"><label>Latitud<input id="bLat" inputmode="decimal" value="${esc(b?.lat??ll?.[0]??"")}"></label><label>Longitud<input id="bLon" inputmode="decimal" value="${esc(b?.lon??ll?.[1]??"")}"></label></div>
   <button type="button" class="btn sm" id="bAqui">Estoy aquí (usar mi ubicación)</button><div class="muted">También puedes añadirlo desde la pestaña Mapa, tocando el sitio.</div>
@@ -616,6 +624,7 @@ function formBar(b,ll){
   $("sheet").classList.add("on");
   $("bAqui").onclick=()=>navigator.geolocation?.getCurrentPosition(p=>{$("bLat").value=p.coords.latitude.toFixed(6);$("bLon").value=p.coords.longitude.toFixed(6)},()=>$("bErr").textContent="No se pudo leer la ubicación.");
   $("fBar").onsubmit=async e=>{e.preventDefault();const row={tipo:$("bTipo").value,nombre:$("bNom").value.trim(),pueblo:$("bPue").value.trim()||null,direccion:$("bDir").value.trim()||null,tel:$("bTel").value.trim()||null,maps:safeUrl($("bMap").value.trim())||null,lat:parseFloat($("bLat").value)||null,lon:parseFloat($("bLon").value)||null};
+    if(D.bares.some(x=>"descanso" in x))row.descanso=[...document.querySelectorAll(".diasdesc input:checked")].map(x=>x.value).join(",")||null;
     try{if(b)await upd("bares",b.id,row);else{if(D.bares.some(x=>x.nombre.toLowerCase()===row.nombre.toLowerCase())){$("bErr").textContent="Ese sitio ya está en la lista.";return}await ins("bares",{...row,autor:me.nombre})}cerrar();await recargar("bares");toast("Sitio guardado")}catch(err){$("bErr").textContent=err.message}};
 }
 
