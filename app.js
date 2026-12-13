@@ -848,6 +848,11 @@ $("bAjustes").onclick=()=>location.hash="#ajustes";
 let deferredInstall=null;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e});
 
 /* ---------- entrada ---------- */
+function preguntaYo(n){return new Promise(ok0=>{let hecho=false;const ok=v=>{if(hecho)return;hecho=true;ob.disconnect();ok0(v)};const ob=new MutationObserver(()=>{if(!$("sheet").classList.contains("on"))ok(null)});setTimeout(()=>ob.observe($("sheet"),{attributes:true,attributeFilter:["class"]}),50);$("pane").innerHTML=`<h2>Ya hay un «${esc(n)}» en la app</h2><p style="margin-top:0">¿Eres tú entrando desde otro móvil o navegador?</p>
+  <div class="btns" style="flex-direction:column"><button class="btn p" id="pyYo" style="min-height:50px">Sí, soy yo</button><button class="btn" id="pyOtro" style="min-height:50px">No, soy otra persona</button></div>
+  <form class="f" id="pyF" hidden style="margin-top:12px"><label>Escribe tu nombre con apellido, para que no os confundan<input id="pyN" required maxlength="40" value="${esc(n)} "></label><button class="btn p">Entrar</button></form>`;$("sheet").classList.add("on");
+  $("pyYo").onclick=()=>{ok("yo");cerrar()};$("pyOtro").onclick=()=>{$("pyF").hidden=false;$("pyN").focus()};
+  $("pyF").onsubmit=e=>{e.preventDefault();const v=$("pyN").value.trim();if(!v||v.toLowerCase()===n.trim().toLowerCase()){$("pyN").focus();return}ok(v);cerrar()}})}
 async function entrar(club){
   if(!CFG.url)throw new Error("La app aún no está configurada.");
   const r=await fetch(CFG.url+"/rest/v1/rpc/es_socio",{method:"POST",headers:{apikey:CFG.key,"Content-Type":"application/json","x-club":club},body:"{}"});
@@ -856,6 +861,8 @@ async function entrar(club){
   me.club=club;LS("ccm-club",club);$("gate").classList.add("off");
   $("view").innerHTML=`<div class="empty">Cargando…</div>`;await cargar();
   {const mia=D.socios.find(s=>s.device===me.device);if(mia&&mia.nombre&&mia.nombre!==me.nombre){me.nombre=mia.nombre;LS("ccm-nombre",mia.nombre)}}
+  if(!D.socios.some(s=>s.device===me.device)){const igual=D.socios.find(s=>!String(s.device).startsWith("pre-")&&s.nombre.trim().toLowerCase()===me.nombre.trim().toLowerCase());
+    if(igual){const r=await preguntaYo(igual.nombre);if(r==="yo"){me.device=igual.device;LS("ccm-device",me.device);me.nombre=igual.nombre;LS("ccm-nombre",me.nombre);toast("Hola de nuevo, "+igual.nombre);route();return}if(r){me.nombre=r;LS("ccm-nombre",r)}}}
   if(!D.socios.some(s=>s.device===me.device)){const pre=D.socios.find(s=>s.device.startsWith("pre-")&&s.nombre.trim().toLowerCase()===me.nombre.trim().toLowerCase());api("socios",{method:"POST",body:{device:me.device,nombre:me.nombre},prefer:"resolution=ignore-duplicates"}).catch(()=>{})}
   route();
 }
