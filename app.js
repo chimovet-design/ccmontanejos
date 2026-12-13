@@ -307,7 +307,7 @@ function textoResumen(s){const voy=asis(s.id).filter(a=>a.estado==="voy"),b=bar(
 /* ---------- cumpleaños, encuestas y pasaporte ---------- */
 let CUMPLES_HOY=[];
 async function cargarCumplesHoy(){try{CUMPLES_HOY=(await api("rpc/cumples_hoy",{method:"POST",body:{}}))||[]}catch(_){CUMPLES_HOY=[]}}
-const cumpleHoy=()=>CUMPLES_HOY.map(n=>({nombre:n}));
+const cumpleHoy=()=>CUMPLES_HOY.filter(n=>n.trim().toLowerCase()!==(me.nombre||"").trim().toLowerCase()).map(n=>({nombre:n}));
 function htmlEncuestas(){const vs=D.votaciones.filter(v=>!v.salida_id).sort((a,b)=>b.creado.localeCompare(a.creado));const abiertas=vs.filter(v=>!v.cierra||v.cierra>=hoyISO());
   return `<h2>Encuestas del club</h2>${abiertas.map(v=>htmlVotacion(v)+(puedo(v)?`<div style="margin:-6px 0 12px;text-align:right"><button class="btn sm r" data-delvot="${esc(v.id)}">Borrar encuesta</button></div>`:"")).join("")||`<div class="muted" style="margin-bottom:10px">No hay encuestas abiertas.</div>`}<button class="btn" data-act="nuevaencuesta" style="width:100%">Crear encuesta</button>`}
 function formEncuesta(){const ma=new Date();ma.setDate(ma.getDate()+7);$("pane").innerHTML=`<h2>Nueva encuesta</h2><form class="f" id="fEn"><label>Pregunta<input id="enP" required maxlength="120" placeholder="¿Qué día hacemos la cena del club?"></label><label>Opciones, una por línea<textarea id="enO" rows="4" required placeholder="Viernes 23\nSábado 24"></textarea></label><label>Se cierra el<input type="date" id="enC" value="${isoOf(ma)}"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Publicar</button></div></form>`;$("sheet").classList.add("on");
@@ -528,7 +528,7 @@ async function vDev(){
   xs.sort((a,b)=>a.dia.localeCompare(b.dia)||a.nombre.localeCompare(b.nombre));
   $("view").innerHTML=`<h2>Desarrollador · Cumpleaños</h2>
   <div class="card f"><h3 id="dTit">Añadir cumpleaños</h3><input id="dNo" maxlength="40" placeholder="Nombre (como entra en la app)"><input id="dDi" maxlength="5" inputmode="numeric" placeholder="dd/mm"><input type="hidden" id="dAn"><button class="btn p" id="dGu">Guardar</button><p class="err" id="dErr"></p>
-  <p class="muted" style="margin:0">Nadie del club ve estas fechas. La víspera a las 20:00 llega «Mañana es el cumpleaños de…» a todos menos a él, y el día a las 8:00 la felicitación a todos. Para que no le llegue la víspera, el nombre tiene que coincidir con el que usa en la app.</p></div>
+  <p class="muted" style="margin:0">Nadie del club ve estas fechas. La víspera a las 20:00 llega «Mañana es el cumpleaños de…» a todos menos a él, y el día a las 8:00 «Hoy es el cumpleaños de…», también a todos menos a él. Para que a él no le llegue ninguno, el nombre tiene que coincidir con el que usa en la app.</p></div>
   <div class="card">${xs.length?xs.map(x=>`<div class="row sp cm"><span><b>${esc(x.nombre)}</b> <span class="muted">${fCum(x.dia)}</span></span><span><button class="btn sm" data-ded="${esc(x.nombre)}" data-dia="${esc(x.dia)}">Editar</button> <button class="btn sm r" data-dbo="${esc(x.nombre)}">Borrar</button></span></div>`).join(""):'<p class="muted">Todavía no hay cumpleaños.</p>'}</div>
   <button class="btn" id="dSal" style="width:100%">Salir del modo desarrollador</button>`;
   $("dGu").onclick=async()=>{const n=$("dNo").value.trim(),d=aDia($("dDi").value);if(!n||!d){$("dErr").textContent="Pon el nombre y la fecha como dd/mm.";return}
