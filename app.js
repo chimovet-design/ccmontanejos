@@ -147,10 +147,12 @@ function vSalidas(){
     <div style="padding:0 16px 14px;font-size:14px">${b?`Almuerzo en <b>${esc(b.nombre)}</b>, ${esc(b.pueblo||"")}`:next.almuerzo_txt?`Almuerzo: ${esc(next.almuerzo_txt)}`:"Almuerzo por decidir"}${c?`<br>Cerveza en <b>${esc(c.nombre)}</b>`:""}${!next.gpx_url&&!next.enlace&&!next.ruta_id?`<br><span class="av">A la aventura</span>`:""}<br><span class="muted">${va} van</span></div></div>`;
     tiempo(next).then(w=>{if(w&&$("wxN")){$("wxN").textContent=w.t+" °C";$("wxN2").textContent=w.p+" % lluvia"}else if($("wxN")){$("wxN").textContent="—"}});
   }
-  h+=`<div class="chips" role="toolbar">${["Todas","Carretera","Montaña","e-MTB"].map(m=>`<button class="chip ${m===filtroMod?"on":""}" data-mod="${m}">${m}</button>`).join("")}</div><div class="lbl">Calendario</div>`;
+  const TODAS={c:"#1a1d1a"};
+  h+=`<div class="mods" role="toolbar" aria-label="Filtrar por modalidad">${["Todas",...Object.keys(MOD)].map(m=>{const x=m==="Todas"?TODAS:MOD[m],n=m==="Todas"?proximas().length:proximas().filter(s=>s.modalidad===m).length;return `<button class="mod ${m===filtroMod?"on":""}" data-mod="${m}" style="--c:${x.c}"><span class="mi">${m==="Todas"?`<span class="trio">${Object.values(MOD).map(y=>`<img src="${y.logo}" alt="">`).join("")}</span>`:`<img src="${x.logo}" alt="">`}</span><span class="mn">${m}</span>${n?`<span class="mc">${n}</span>`:""}</button>`}).join("")}</div><div class="lbl">Calendario</div>`;
   const rest=pr.filter(s=>s!==next);
-  h+=rest.length?rest.map(itemSalida).join(""):(next?"":`<div class="empty">No hay salidas programadas. Pulsa + para crear la primera.</div>`);
-  h+=`<div class="btns" style="margin-top:6px"><a class="btn" href="#rutas" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Rutas del club</a><a class="btn" href="#fijas" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Salidas fijas</a></div>`;
+  const mm=filtroMod==="Todas"?null:MOD[filtroMod];
+  h+=rest.length?rest.map(itemSalida).join(""):(next?"":`<div class="vacio">${mm?`<img src="${mm.logo}" alt="" class="v1">`:`<div class="vl">${Object.values(MOD).map(x=>`<img src="${x.logo}" alt="">`).join("")}</div>`}<b>${mm?"No hay salidas de "+esc(filtroMod)+" programadas":"No hay salidas programadas"}</b><span>¿Quedamos? Programa la próxima y el club recibe el aviso.</span><button class="btn p" data-act="nueva">+ Programar salida</button></div>`);
+  h+=`<div class="accesos"><a href="#rutas"><span class="ai" style="background:#eaf4df">🗺️</span><b>Rutas del club</b><small>${D.rutas.length} rutas</small></a><a href="#fijas"><span class="ai" style="background:#fff3e0">🔁</span><b>Salidas fijas</b><small>${D.fijas.length?D.fijas.length+" programadas":"Cada semana"}</small></a></div>`;
   const pas=pasadas().sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,10);
   if(pas.length)h+=`<div class="lbl">Últimas salidas</div>`+pas.map(itemSalida).join("");
   $("view").innerHTML=h+`<button class="fab" data-act="nueva" aria-label="Nueva salida">+</button>`;
