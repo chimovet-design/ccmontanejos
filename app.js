@@ -547,7 +547,20 @@ document.addEventListener("click",async e=>{
    ics:()=>ics(s),
    wa(){const b=bar(s.almuerzo_id);compartir(`🚴 ${s.modalidad}: ${s.titulo}\n📅 ${fDia(s.fecha)} a las ${s.hora||""}\n📍 ${s.punto||"Montanejos"}${s.km?"\n📏 "+s.km+" km"+(s.desnivel?" · "+s.desnivel+" m+":""):""}${b?"\n🥖 Almuerzo en "+b.nombre:""}\n👉 Apúntate: ${location.href.split("#")[0]}#salida-${s.id}`)},
    async push(){try{await activarPush();toast("Avisos activados");vAvisosApp()}catch(err){$("pErr").textContent=err.message}},
-   async probar(){try{const r=await fetch(CFG.url+"/functions/v1/avisar",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.key,"x-club":me.club,"x-device":me.device},body:JSON.stringify({tipo:"prueba",club:me.club,device:me.device})});const j=await r.json();$("pErr").textContent=j.enviados?"Aviso enviado. Debería llegarte en unos segundos.":"No hay avisos activados en este móvil. Pulsa «Activar avisos» primero."}catch(_){$("pErr").textContent="No se pudo enviar la prueba."}},
+   async probar(){const out=$("pErr");out.textContent="Comprobando…";const L=[];const ok=(b,t)=>L.push((b?"✅ ":"❌ ")+t);
+     const pl=plataforma();const inst=matchMedia("(display-mode: standalone)").matches||navigator.standalone===true;
+     ok(inst||!pl.ios,"App abierta desde el icono"+(pl.ios&&!inst?" (en iPhone es obligatorio)":""));
+     const soporta="serviceWorker" in navigator&&"PushManager" in window&&"Notification" in window;ok(soporta,"El navegador admite avisos");
+     if(soporta){ok(Notification.permission==="granted","Permiso de avisos: "+Notification.permission);
+       try{const reg=await Promise.race([navigator.serviceWorker.ready,new Promise((_,r)=>setTimeout(()=>r(new Error("tarda")),6000))]);ok(true,"Servicio de avisos instalado");
+         let sub=await reg.pushManager.getSubscription();
+         if(Notification.permission==="granted"){try{await activarPush();sub=await reg.pushManager.getSubscription();ok(true,"Suscripción guardada en el servidor")}catch(e){ok(false,"Guardar suscripción: "+e.message)}}
+         ok(!!sub,"Suscripción en este móvil"+(sub?" ("+new URL(sub.endpoint).host+")":""));
+       }catch(e){ok(false,"Servicio de avisos: "+e.message)}}
+     try{const r=await fetch(CFG.url+"/functions/v1/avisar",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.key,"x-club":me.club,"x-device":me.device},body:JSON.stringify({tipo:"prueba",club:me.club,device:me.device})});const t=await r.text();let j={};try{j=JSON.parse(t)}catch(_){}
+       ok(r.ok&&j.enviados>0,"Servidor: "+r.status+" · enviados "+(j.enviados??"-")+(j.fallos?" · fallos "+JSON.stringify(j.fallos):"")+(j.error?" · "+j.error:""));
+     }catch(e){ok(false,"Servidor: "+e.message)}
+     out.style.whiteSpace="pre-wrap";out.textContent=L.join("\n")+"\n\nSi algo sale con ❌, hazle una captura y mándamela."},
    async instalar(){if(deferredInstall){deferredInstall.prompt();deferredInstall=null}},
    copiar(){navigator.clipboard?.writeText(location.href.split("#")[0]).then(()=>toast("Enlace copiado")).catch(()=>toast(location.href.split("#")[0]))},
    nuevoaviso(){$("pane").innerHTML=`<h2>Publicar en el tablón</h2><form class="f" id="fA"><label>Título<input id="aT" required maxlength="80"></label><label>Texto<textarea id="aX" maxlength="1000"></textarea></label>${me.junta?`<label class="row"><input type="checkbox" id="aF" style="width:auto"> Fijar arriba</label>`:""}<div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Publicar</button></div></form>`;$("sheet").classList.add("on");$("fA").onsubmit=async ev=>{ev.preventDefault();await ins("avisos",{titulo:$("aT").value.trim(),texto:$("aX").value.trim()||null,fijado:!!$("aF")?.checked,autor:me.nombre});cerrar();recargar("avisos")}},
