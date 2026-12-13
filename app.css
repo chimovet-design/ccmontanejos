@@ -6,7 +6,7 @@ button,input,select,textarea{font:inherit;color:inherit}
 a{color:var(--gd)}
 :focus-visible{outline:3px solid var(--warn);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
-.top{position:sticky;top:0;z-index:5;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
+.top{position:sticky;top:0;z-index:10;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 16px 10px}
 .top img{height:36px}
 .ico{width:44px;height:44px;border-radius:22px;border:1px solid var(--line);background:#fff;font-size:20px;cursor:pointer}
 main{max-width:720px;margin:auto;padding:14px 14px 20px}
@@ -168,3 +168,6 @@ canvas.prof{width:100%;height:70px;display:block}
 .locbtn{position:absolute;right:10px;bottom:28px;z-index:500;width:46px;height:46px;border-radius:23px;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:24px;color:#1e6fd9;cursor:pointer}
 .aquifix{position:fixed;left:8px;right:8px;bottom:calc(72px + env(safe-area-inset-bottom));z-index:1100;background:#fff;border-radius:18px;padding:10px 14px 12px;box-shadow:0 -4px 24px rgba(0,0,0,.25);max-height:58vh;overflow:auto}
 .aquifix .f{gap:8px}.aquifix .atras{padding:4px 8px 4px 0;min-height:36px;font-size:16px}
+.mapbig{position:relative;z-index:0}
+.map{position:relative;z-index:0}
+.mapback{position:absolute;top:10px;right:10px;z-index:500;height:40px;padding:0 14px;border-radius:20px;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);font:inherit;font-size:15px;font-weight:700;color:var(--gd);cursor:pointer}
