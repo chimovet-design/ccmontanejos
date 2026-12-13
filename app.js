@@ -472,7 +472,6 @@ function vSalidas(){
     if(!next)ahoraMontanejos(d.la,d.lo).then(w=>w&&pintaSal({...w,frase:fraseTiempo(w)},"🕒 El tiempo ahora · no hay salidas programadas"))});
   h+=htmlReto();
   {const sh=salidaHoyMia();if(sh)h+=`<a class="enrutab" href="#salida-${esc(sh.id)}">🚴 Hoy sales: <b>${esc(sh.titulo)}</b> · ¿pinchazo o te quedas atrás? Avisa al grupo ›</a>`}
-  if(new Date().getMonth()===11)h+=`<a class="wbanner" href="#resumen">📊 <b>El año del club ${new Date().getFullYear()}</b> · mira el resumen ›</a>`;
   const avisosZona=D.zonas.filter(z=>!PUNTOS[z.tipo]&&(!z.caduca||z.caduca>=hoyISO()));
   if(avisosZona.length)h+=`<div class="aviso"><b>Avisos de zona:</b> ${avisosZona.slice(0,2).map(z=>esc(ZONAS[z.tipo]||z.tipo)+(z.texto?" · "+esc(z.texto):"")).join(" — ")} <a href="#mapa">ver mapa</a></div>`;
   const ch=cumpleHoy();if(ch.length)h+=`<div class="card" style="background:#fff6e0">🎂 <b>Hoy es el cumpleaños de ${ch.map(x=>esc(x.nombre)).join(" y ")}</b>. ¡Felicidades!</div>`;
@@ -769,9 +768,10 @@ function vClub(){
   const av=D.avisos.slice().sort((a,b)=>(b.fijado-a.fijado)||b.creado.localeCompare(a.creado));
   let h=`<h2>Tablón</h2>${av.slice(0,5).map(a=>`<div class="card">${a.fijado?`<span class="tag" style="background:var(--g)">Fijado</span> `:""}<b>${esc(a.titulo)}</b><p style="margin:6px 0;white-space:pre-wrap">${esc(a.texto||"")}</p><div class="muted">${esc(a.autor||"")}${puedo(a)?` · <button class="btn sm" data-dela="${esc(a.id)}">Borrar</button>`:""}</div></div>`).join("")||`<div class="empty">Sin avisos.</div>`}<button class="btn" data-act="nuevoaviso" style="width:100%">Publicar en el tablón</button>`;
   {const nc=D.colaboradores.length;h+=`<a href="#ciclofest" class="cfbanner"><span class="cfi">🎉</span><span><b>Ciclofest · Colaboración</b><small>${nc?nc+" colaborador"+(nc===1?"":"es")+" apuntado"+(nc===1?"":"s"):"Apúntate tú y apunta a quien quiera echar una mano"}</small></span><span>›</span></a>`}
-  h+=`<div class="accesos" style="margin-top:10px"><a href="#resumen"><span class="ai" style="background:#e8f0fb">📊</span><b>El año del club</b><small>Resumen ${new Date().getFullYear()}</small></a><a href="#puertos"><span class="ai" style="background:#f3ece4">⛰</span><b>Pasaporte de puertos</b><small>${D.puertos_hechos.filter(h=>h.device===me.device).length} de ${D.puertos.length} subidos</small></a></div>`;
+  h+=`<div class="accesos" style="margin-top:10px"><a href="#puertos"><span class="ai" style="background:#f3ece4">⛰</span><b>Pasaporte de puertos</b><small>${D.puertos_hechos.filter(h=>h.device===me.device).length} de ${D.puertos.length} subidos</small></a></div>`;
   h+=`<h2>Más</h2><div class="btns" style="flex-direction:column">${[["#marchas","Marchas y eventos"],["#pedidos","Pedidos de equipación"],["#socios","Socios"],["#rutas","Rutas del club"],["#avisosapp","Avisos al móvil"]].map(([u,t])=>`<a class="btn" href="${u}" style="display:flex;align-items:center;justify-content:space-between;text-decoration:none"><span>${t}</span><span>›</span></a>`).join("")}</div>`;
   h+=htmlEncuestas()+htmlPasaporte()+htmlStats()+htmlInsignias();
+  h+=`<h2>El año del club</h2><a class="wbanner" href="#resumen">📊 <b>El año del club ${new Date().getFullYear()}</b> · mira el resumen ›</a>`;
   $("view").innerHTML=h;
 }
 function htmlStats(){
