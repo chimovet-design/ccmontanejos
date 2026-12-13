@@ -138,7 +138,7 @@ const normP=v=>{const t=String(v||"").trim();return t==="Pl. España, Montanejos
 function selPunto(id,val){const v=normP(val||PUNTOS_SAL[0]),otro=!PUNTOS_SAL.includes(v);return `<label>Punto de salida<select id="${id}S" onchange="document.getElementById('${id}').hidden=this.value!=='__otro';if(this.value==='__otro')document.getElementById('${id}').focus()">${PUNTOS_SAL.map(p=>`<option ${p===v?"selected":""}>${p}</option>`).join("")}<option value="__otro" ${otro?"selected":""}>Otro sitio…</option></select></label><input id="${id}" maxlength="100" placeholder="Escribe el punto de salida" value="${otro?esc(v):""}" ${otro?"":"hidden"}>`}
 const valPunto=id=>{const s=document.getElementById(id+"S").value;return s==="__otro"?(document.getElementById(id).value.trim()||PUNTOS_SAL[0]):s};
 function broma(e,t,x,col){document.querySelector(".desmayo")?.remove();const d=document.createElement("div");d.className="desmayo";d.innerHTML=`<div><span>${e}</span><b style="${col?"color:"+col:""}">${t}</b><small>${x}</small></div>`;document.body.appendChild(d);d.onclick=()=>d.remove();setTimeout(()=>d.classList.add("fuera"),2300);setTimeout(()=>d.remove(),2800)}
-const unaVez=(k,f)=>{const h=hoyISO();if(LS("ccm-broma-"+k)===h)return;LS("ccm-broma-"+k,h);f()};
+const unaVez=(k,f)=>f();
 const rajao=()=>unaVez("rajao",()=>broma("🐔","¡Rajao!","Ya te veremos en el almuerzo…","#c62828"));
 const madrugador=()=>unaVez("madru",()=>broma("🐓","¡Madrugador!","¿Has dormido algo?","#e08a00"));
 const paliza=()=>unaVez("paliza",()=>broma("🦵","¡Vaya paliza!","Ve avisando a la ambulancia 🚑","#7b1fa2"));
