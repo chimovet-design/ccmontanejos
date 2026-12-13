@@ -10,7 +10,7 @@ const isoOf=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+St
 const parseD=f=>{const[y,m,d]=f.split("-").map(Number);return new Date(y,m-1,d)};
 const fDia=f=>{const s=parseD(f).toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"short"});return s[0].toUpperCase()+s.slice(1)};
 const DIAS=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
-const MOD={Carretera:{c:"#72b43a",logo:"logo-carretera.png"},"Montaña":{c:"#c62828",logo:"logo-btt.png"},"e-MTB":{c:"#2e7d32",logo:"logo-emtb.png"}};
+const MOD={Carretera:{c:"#72b43a",logo:"logo-carretera.png"},"Montaña":{c:"#c62828",logo:"logo-btt.png"},"e-MTB":{c:"#2e7d32",logo:"logo-emtb.png?v=2"}};
 const MONTANEJOS=[40.0683,-0.5227];
 const MATERIAL=["Herramienta","Cámaras","Botiquín","Bomba","Luces","Cadena/eslabón"];
 const ZONAS={batida:"Batida de caza",obras:"Obras",cortada:"Pista o carretera cortada",perros:"Perros sueltos",gravilla:"Gravilla / firme malo",otro:"Otro aviso"};
