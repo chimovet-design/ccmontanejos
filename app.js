@@ -429,7 +429,7 @@ let F={};
 function formSalida(s){
   F={mod:s?.modalidad||"Carretera",gpx:s?.gpx_url||null,id:s?.id||null,alm:s?!sinAlm(s):true};
   const rutas=D.rutas.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
-  const al=D.bares.filter(b=>b.tipo!=="cerveza").sort((a,b)=>a.nombre.localeCompare(b.nombre)),ce=D.bares.filter(b=>b.tipo==="cerveza");
+  const al=D.bares.filter(b=>b.tipo!=="cerveza").sort((a,b)=>a.nombre.localeCompare(b.nombre)),ce=D.bares.filter(b=>b.tipo==="cerveza"||b.tipo==="ambos");
   $("pane").innerHTML=`<h2>${s?"Editar salida":"Nueva salida"}</h2><form class="f" id="fSal">
   <div class="seg" id="segMod">${Object.keys(MOD).map(k=>`<button type="button" data-m="${k}" class="${k===F.mod?"on":""}"><img src="${MOD[k].logo}" alt="">${k}</button>`).join("")}</div>
   <label>Ruta del club (opcional)<select id="sRuta"><option value="">— Ninguna / ruta nueva —</option>${rutas.map(r=>`<option value="${esc(r.id)}" ${s?.ruta_id===r.id?"selected":""}>${esc(r.nombre)}</option>`).join("")}</select></label>
@@ -577,7 +577,7 @@ function vAvisosApp(){
 /* ---------- bares ---------- */
 let tipoBar="almuerzo";
 function vBares(){
-  const lista=D.bares.filter(b=>(b.tipo||"almuerzo")===tipoBar).map(b=>({b,n:nota(b),c:D.resenas.filter(r=>r.bar_id===b.id).length})).sort((a,b)=>(b.n??-1)-(a.n??-1)||a.b.nombre.localeCompare(b.b.nombre));
+  const lista=D.bares.filter(b=>(b.tipo||"almuerzo")===tipoBar||b.tipo==="ambos").map(b=>({b,n:nota(b),c:D.resenas.filter(r=>r.bar_id===b.id).length})).sort((a,b)=>(b.n??-1)-(a.n??-1)||a.b.nombre.localeCompare(b.b.nombre));
   $("view").innerHTML=`<div class="chips"><button class="chip ${tipoBar==="almuerzo"?"on":""}" data-tb="almuerzo">Almuerzos</button><button class="chip ${tipoBar==="cerveza"?"on":""}" data-tb="cerveza">Cerveza al acabar</button></div>
   <div class="lbl">Ranking del club</div>${lista.map((x,i)=>`<div class="item" data-go="#bar-${esc(x.b.id)}"><div style="width:30px;text-align:center;font-weight:700;color:var(--mute)">${i+1}</div><div class="grow"><div class="t">${esc(x.b.nombre)}</div><div class="muted">${esc(x.b.pueblo||"")} · ${x.c} reseña${x.c===1?"":"s"}</div></div><div style="text-align:right"><b>${fmtN(x.n)}</b><div class="stars" style="font-size:12px">${x.n?"★".repeat(Math.round(x.n)):""}</div></div></div>`).join("")||`<div class="empty">No hay bares.</div>`}
   <div class="lbl">Listas de almuerzo</div>${D.listas.filter(l=>!l.salida_id&&l.fecha>=hoyISO()).map(l=>`<div class="item" data-go="#lista-${esc(l.id)}"><div class="grow"><div class="t">${esc(l.titulo)}</div><div class="muted">${esc(fDia(l.fecha))} · ${esc(bar(l.bar_id)?.nombre||"")} · ${D.lista_apuntados.filter(a=>a.lista_id===l.id).reduce((n,a)=>n+(a.personas||1),0)} apuntados</div></div><span>›</span></div>`).join("")||`<div class="muted" style="margin:0 2px 10px">No hay listas abiertas.</div>`}
@@ -603,7 +603,7 @@ function vBar(id){
   $("fRes").onsubmit=async e=>{e.preventDefault();try{await ups("resenas",{id:b.id+":"+me.device,bar_id:b.id,...val,comentario:$("rCom").value.trim()||null,autor:me.nombre});await recargar("resenas");toast("Reseña guardada")}catch(err){toast(err.message)}};
 }
 function formBar(b,ll){
-  $("pane").innerHTML=`<h2>${b?"Editar sitio":"Añadir sitio"}</h2><form class="f" id="fBar"><div class="two"><label>Tipo<select id="bTipo"><option value="almuerzo">Almuerzo</option><option value="cerveza" ${(b?.tipo||tipoBar)==="cerveza"?"selected":""}>Cerveza al acabar</option></select></label><label>Pueblo<input id="bPue" maxlength="60" value="${esc(b?.pueblo||"")}"></label></div>
+  $("pane").innerHTML=`<h2>${b?"Editar sitio":"Añadir sitio"}</h2><form class="f" id="fBar"><div class="two"><label>Tipo<select id="bTipo"><option value="almuerzo">Almuerzo</option><option value="cerveza" ${(b?.tipo||tipoBar)==="cerveza"?"selected":""}>Cerveza al acabar</option><option value="ambos" ${b?.tipo==="ambos"?"selected":""}>Almuerzo y cerveza</option></select></label><label>Pueblo<input id="bPue" maxlength="60" value="${esc(b?.pueblo||"")}"></label></div>
   <label>Nombre<input id="bNom" required maxlength="80" value="${esc(b?.nombre||"")}"></label><label>Dirección<input id="bDir" maxlength="120" value="${esc(b?.direccion||"")}"></label><label>Teléfono<input id="bTel" type="tel" maxlength="20" value="${esc(b?.tel||"")}"></label>
   <label>Enlace de Google Maps<input id="bMap" type="url" maxlength="300" value="${esc(b?.maps||"")}" placeholder="https://maps.app.goo.gl/…"></label>
   <div class="two"><label>Latitud<input id="bLat" inputmode="decimal" value="${esc(b?.lat??ll?.[0]??"")}"></label><label>Longitud<input id="bLon" inputmode="decimal" value="${esc(b?.lon??ll?.[1]??"")}"></label></div>
