@@ -7,19 +7,19 @@ on:
   schedule:
     - cron: "13 17 * * *"   # todos los días, 18:13 en invierno / 19:13 en verano (hora de Madrid)
     - cron: "2 18,19 * * *"  # víspera de cumpleaños: sale a las 20:00 de Madrid (invierno o verano)
-    - cron: "2 6,7 * * *"    # día del cumpleaños: sale a las 8:00 de Madrid (invierno o verano)
+    - cron: "2 5,6 * * *"    # día del cumpleaños: sale a las 7:00 de Madrid (invierno o verano)
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   cumples:
-    if: github.event.schedule == '2 18,19 * * *' || github.event.schedule == '2 6,7 * * *'
+    if: github.event.schedule == '2 18,19 * * *' || github.event.schedule == '2 5,6 * * *'
     runs-on: ubuntu-latest
     steps:
-      - name: Aviso de cumpleaños (víspera a las 20:00, el día a las 8:00)
+      - name: Aviso de cumpleaños (víspera a las 20:00, el día a las 7:00)
         run: |
           H=$(TZ=Europe/Madrid date +%-H)
-          if [ "$H" -ge 20 ]; then M=vispera; elif [ "$H" -ge 8 ] && [ "$H" -lt 12 ]; then M=hoy; else echo "Aún no es la hora ($H h en Madrid)"; exit 0; fi
+          if [ "$H" -ge 20 ]; then M=vispera; elif [ "$H" -ge 7 ] && [ "$H" -lt 12 ]; then M=hoy; else echo "Aún no es la hora ($H h en Madrid)"; exit 0; fi
           curl -s -X POST "https://surqzsiqsvbytzjdhhsb.supabase.co/functions/v1/avisar" \
             -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
             -d "{\"tipo\":\"cumple\",\"momento\":\"$M\"}"
