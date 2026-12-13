@@ -248,7 +248,7 @@ function route(){
   const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev}[v]||vSalidas;
   $("view").innerHTML="";fn(id);window.scrollTo(0,0);
   const cur=v+(id?"-"+id:"");if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
-  $("bAtras").hidden=PESTANAS.includes(v)&&!id;
+  $("bAtras").hidden=(v==="salidas"||!v)&&!id;
   $("devTag").hidden=!me.dev;
 }
 /* ---------- volver atrás ---------- */
@@ -258,7 +258,7 @@ function atras(){if(window.cancelarAqui){window.cancelarAqui();return}if(PILA.le
 $("bAtras").onclick=atras;
 // deslizar desde el borde izquierdo
 let tx=null,ty=0;
-document.addEventListener("touchstart",e=>{const t=e.touches[0];tx=(t.clientX<28&&!$("bAtras").hidden&&!$("sheet").classList.contains("on"))?t.clientX:null;ty=t.clientY},{passive:true});
+document.addEventListener("touchstart",e=>{const t=e.touches[0];tx=(t.clientX<28&&!$("bAtras").hidden&&!$("sheet").classList.contains("on")&&!e.target.closest(".mapbig,.map"))?t.clientX:null;ty=t.clientY},{passive:true});
 document.addEventListener("touchend",e=>{if(tx===null)return;const t=e.changedTouches[0];if(t.clientX-tx>70&&Math.abs(t.clientY-ty)<60)atras();tx=null},{passive:true});
 // botón atrás del móvil: primero cierra la ventana o la foto abierta
 let modalAbierto=false;
