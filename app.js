@@ -152,7 +152,7 @@ function htmlMeteo(R,s){if(!R)return `<div class="muted">No se ha podido cargar 
 /* ---------- salida rápida: ¿Quién sale mañana? ---------- */
 function formRapida(){
   const man=new Date();man.setDate(man.getDate()+1);const fM=isoOf(man),fH=hoyISO();
-  F={mod:"Carretera",gpx:null,id:null,dia:fM,alm:false};
+  F={mod:"Carretera",gpx:null,id:null,dia:fM,alm:true};
   const rutas=D.rutas.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
   $("pane").innerHTML=`<h2>¿Quién sale mañana?</h2><form class="f" id="fRap">
   <div class="seg" id="segMod">${Object.keys(MOD).map(k=>`<button type="button" data-m="${k}" class="${k===F.mod?"on":""}"><img src="${MOD[k].logo}" alt="">${k}</button>`).join("")}</div>
@@ -161,7 +161,7 @@ function formRapida(){
   <div class="two"><label>Hora<input type="time" id="rHor" value="08:00"></label><label>Km (aprox.)<input id="rKm" type="number" inputmode="decimal" placeholder="40"></label></div>
   ${selPunto("rPun","").replace("Punto de salida","Salimos desde")}
   <label>Ruta del club (opcional)<select id="rRuta"><option value="">— A la aventura —</option>${rutas.map(r=>`<option value="${esc(r.id)}">${esc(r.nombre)}${r.km?" · "+esc(r.km)+" km":""}</option>`).join("")}</select></label>
-  ${segAlm("rSegAlm",false)}<label id="rAlmL" style="display:none">¿Dónde almorzamos?<select id="rAlm"><option value="">Por decidir</option>${D.bares.filter(b=>b.tipo!=="cerveza").sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(b=>`<option value="${esc(b.id)}">${esc(b.nombre)} · ${esc(b.pueblo||"")}</option>`).join("")}</select></label>
+  ${segAlm("rSegAlm",true)}<label id="rAlmL">¿Dónde almorzamos?<select id="rAlm"><option value="">Por decidir</option>${D.bares.filter(b=>b.tipo!=="cerveza").sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(b=>`<option value="${esc(b.id)}">${esc(b.nombre)} · ${esc(b.pueblo||"")}</option>`).join("")}</select></label>
   <label>Algo más (opcional)<input id="rNot" maxlength="140" placeholder="Ritmo tranquilo, almuerzo en Cirat…"></label>
   <div id="wxForm"></div>
   <div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="rOk">Publicar y avisar</button></div><p class="err" id="rErr"></p></form>`;
@@ -418,7 +418,7 @@ function htmlVotacion(v){const vs=D.votos.filter(x=>x.votacion_id===v.id),tot=vs
 /* ---------- formulario de salida ---------- */
 let F={};
 function formSalida(s){
-  F={mod:s?.modalidad||"Carretera",gpx:s?.gpx_url||null,id:s?.id||null,alm:s?!sinAlm(s):false};
+  F={mod:s?.modalidad||"Carretera",gpx:s?.gpx_url||null,id:s?.id||null,alm:s?!sinAlm(s):true};
   const rutas=D.rutas.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
   const al=D.bares.filter(b=>b.tipo!=="cerveza").sort((a,b)=>a.nombre.localeCompare(b.nombre)),ce=D.bares.filter(b=>b.tipo==="cerveza");
   $("pane").innerHTML=`<h2>${s?"Editar salida":"Nueva salida"}</h2><form class="f" id="fSal">
@@ -432,7 +432,7 @@ function formSalida(s){
   <label>Ruta en GPX (desde Strava, Wikiloc, Garmin…)<input type="file" id="sGpx" accept=".gpx,application/gpx+xml,application/xml,text/xml"></label>
   <div class="muted" id="gpxInfo">${F.gpx?"Ya tiene GPX. Sube otro para cambiarlo.":"Sin GPX: la salida saldrá como «A la aventura»."}</div>
   <label>Enlace de la ruta (Strava, Wikiloc, Komoot…)<input id="sEnl" type="url" maxlength="300" value="${esc(s?.enlace||"")}" placeholder="https://www.strava.com/routes/…"></label>
-  ${segAlm("segAlm",s?!sinAlm(s):false)}<div id="almBox" ${s&&!sinAlm(s)?"":"hidden"}><label>Almuerzo<select id="sAlm"><option value="">Por decidir</option>${al.map(b=>`<option value="${esc(b.id)}" ${s?.almuerzo_id===b.id?"selected":""}>${esc(b.nombre)} · ${esc(b.pueblo||"")}${nota(b)?" · "+fmtN(nota(b))+"★":""}</option>`).join("")}</select></label>
+  ${segAlm("segAlm",s?!sinAlm(s):true)}<div id="almBox" ${!s||!sinAlm(s)?"":"hidden"}><label>Almuerzo<select id="sAlm"><option value="">Por decidir</option>${al.map(b=>`<option value="${esc(b.id)}" ${s?.almuerzo_id===b.id?"selected":""}>${esc(b.nombre)} · ${esc(b.pueblo||"")}${nota(b)?" · "+fmtN(nota(b))+"★":""}</option>`).join("")}</select></label>
   <button type="button" class="btn" id="bRec" style="width:100%;margin-top:8px">Recomiéndame un almuerzo</button><div id="recs"></div></div>
   <label>Cerveza al acabar<select id="sCer"><option value="">Por decidir</option>${ce.map(b=>`<option value="${esc(b.id)}" ${s?.cerveza_id===b.id?"selected":""}>${esc(b.nombre)}</option>`).join("")}</select></label>
   <label>Enlace de seguimiento en vivo (Garmin LiveTrack, Strava Beacon)<input id="sLiv" type="url" maxlength="300" value="${esc(s?.livetrack||"")}"></label>
