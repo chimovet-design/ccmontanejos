@@ -217,6 +217,36 @@ async function marcarAqui(){
     }catch(err){if($("aqErr"))$("aqErr").textContent="No se pudo guardar: "+err.message}if($("aqOk"))$("aqOk").disabled=false};
 }
 
+/* ---------- fotos: fecha automática (EXIF) y título ---------- */
+async function exifFecha(file){
+  try{const b=new DataView(await file.slice(0,262144).arrayBuffer());if(b.getUint16(0)!==0xFFD8)return null;let o=2;
+    while(o<b.byteLength-4){const m=b.getUint16(o),len=b.getUint16(o+2);if(m===0xFFE1&&b.getUint32(o+4)===0x45786966){const t=o+10,le=b.getUint16(t)===0x4949;
+        const u16=p=>b.getUint16(p,le),u32=p=>b.getUint32(p,le);let fecha=null,exifOff=null;
+        const leer=ifd=>{const n=u16(t+ifd);for(let i=0;i<n;i++){const e=t+ifd+2+i*12,tag=u16(e);if(tag===0x8769)exifOff=u32(e+8);if(tag===0x9003||tag===0x0132){const p=t+u32(e+8);let s="";for(let k=0;k<19;k++)s+=String.fromCharCode(b.getUint8(p+k));if(tag===0x9003||!fecha)fecha=s}}};
+        leer(u32(t+4));if(exifOff)leer(exifOff);
+        const mm=fecha&&fecha.match(/^(\d{4}):(\d\d):(\d\d)/);return mm&&mm[1]!=="0000"?mm[1]+"-"+mm[2]+"-"+mm[3]:null}
+      if((m&0xFF00)!==0xFF00)break;o+=2+len}}catch(_){}return null}
+const metaFoto=f=>{let t=f.titulo||"",d=f.fecha_foto||"";const h=(f.url||"").split("#")[1];if(h){const q=new URLSearchParams(h);t=t||q.get("t")||"";d=d||q.get("f")||""}return{t,d}};
+const urlLimpia=u=>(u||"").split("#")[0];
+const fFoto=d=>{if(!d)return "";const[y,m,dd]=d.split("-").map(Number);return dd+" "+["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"][m-1]+" "+y};
+async function insFoto(row,t,d){try{return await ins("fotos",{...row,titulo:t||null,fecha_foto:d||null})}catch(err){if(!/column|schema|titulo|fecha_foto/i.test(err.message))throw err;const q=new URLSearchParams();if(t)q.set("t",t);if(d)q.set("f",d);return await ins("fotos",{...row,url:row.url+(q.toString()?"#"+q.toString():"")})}}
+async function formFotos(files,salida){
+  const items=await Promise.all(files.map(async f=>({f,d:await exifFecha(f)||isoOf(new Date(f.lastModified||Date.now())),src:URL.createObjectURL(f)})));
+  $("pane").innerHTML=`<h2>Subir ${items.length} foto${items.length>1?"s":""}</h2><form class="f" id="fFo">${items.map((x,i)=>`<div class="fotoit"><img src="${x.src}" alt=""><div class="grow f" style="gap:6px"><input id="foT${i}" maxlength="80" placeholder="Título (opcional)"><label style="font-size:12px">Fecha de la foto<input type="date" id="foD${i}" value="${x.d}"></label></div></div>`).join("")}
+  <div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="foOk">Subir</button></div><p class="err" id="foErr"></p></form>`;
+  $("sheet").classList.add("on");
+  $("fFo").onsubmit=async e=>{e.preventDefault();$("foOk").disabled=true;$("foErr").textContent="Subiendo…";
+    try{for(let i=0;i<items.length;i++){const url=await subir("fotos",await reducir(items[i].f),"jpg","image/jpeg");await insFoto({salida_id:salida||null,url,autor:me.nombre},$("foT"+i).value.trim(),$("foD"+i).value);$("foErr").textContent="Subidas "+(i+1)+" de "+items.length+"…"}
+      items.forEach(x=>URL.revokeObjectURL(x.src));cerrar();await recargar("fotos");toast("Fotos subidas")}catch(err){$("foErr").textContent=err.message;$("foOk").disabled=false}};
+}
+function htmlGal(fs){return `<div class="gal">${fs.map(f=>{const m=metaFoto(f);return `<button data-foto="${esc(f.id)}" aria-label="Ver foto"><img loading="lazy" src="${esc(urlLimpia(f.url))}" alt="">${m.t||m.d?`<span class="cap">${m.t?`<b>${esc(m.t)}</b>`:""}${m.d?`<small>${esc(fFoto(m.d))}</small>`:""}</span>`:""}</button>`}).join("")}</div>`}
+const ordenFotos=fs=>fs.slice().sort((a,b)=>(metaFoto(b).d||b.creado||"").localeCompare(metaFoto(a).d||a.creado||"")||String(b.creado).localeCompare(String(a.creado)));
+function verFoto(id){const f=D.fotos.find(x=>String(x.id)===String(id));if(!f)return;const m=metaFoto(f);
+  $("lbImg").src=urlLimpia(f.url);$("lbCap").innerHTML=`${m.t?`<b>${esc(m.t)}</b>`:""}${m.d?`<span>${esc(fFoto(m.d))}</span>`:""}<span class="muted2">${esc(f.autor||"")}</span>${puedo(f)?`<button id="lbEd">✏️ ${m.t?"Cambiar título":"Poner título"}</button>`:""}`;$("lb").classList.add("on");
+  if($("lbEd"))$("lbEd").onclick=async ev=>{ev.stopPropagation();const t=window.prompt("Título de la foto",m.t);if(t===null)return;
+    try{try{await upd("fotos",f.id,{titulo:t.trim()||null})}catch(err){if(!/column|schema|titulo/i.test(err.message))throw err;const q=new URLSearchParams();if(t.trim())q.set("t",t.trim());if(m.d)q.set("f",m.d);await upd("fotos",f.id,{url:urlLimpia(f.url)+(q.toString()?"#"+q.toString():"")})}
+      await recargar("fotos");verFoto(f.id);toast("Título guardado")}catch(err){toast(err.message)}}}
+
 /* ---------- GPX ---------- */
 const GPX={};
 async function gpx(url){
@@ -328,7 +358,7 @@ function vSalida(id){
   if(s.fecha<=hoyISO()&&s.estado!=="cancelada")h+=htmlResumen(s,voy);
   if(s.notas)h+=`<div class="card"><h3>Notas</h3><p style="margin:6px 0 0;white-space:pre-wrap">${esc(s.notas)}</p></div>`;
   const fs=D.fotos.filter(f=>f.salida_id===s.id);
-  h+=`<div class="card"><div class="row sp"><h3>Fotos ${fs.length?"· "+fs.length:""}</h3><label class="btn sm" style="display:flex;align-items:center">Subir<input type="file" accept="image/*" multiple hidden data-fotos="${esc(s.id)}"></label></div>${fs.length?`<div class="gal" style="margin-top:10px">${fs.map(f=>`<button data-src="${esc(f.url)}" aria-label="Ver foto"><img loading="lazy" src="${esc(f.url)}" alt=""></button>`).join("")}</div>`:""}</div>`;
+  h+=`<div class="card"><div class="row sp"><h3>Fotos ${fs.length?"· "+fs.length:""}</h3><label class="btn sm" style="display:flex;align-items:center">Subir<input type="file" accept="image/*" multiple hidden data-fotos="${esc(s.id)}"></label></div>${fs.length?`<div style="margin-top:10px">${htmlGal(ordenFotos(fs))}</div>`:""}</div>`;
   const cs=D.comentarios.filter(x=>x.salida_id===s.id&&!/^\[(inc|ane)\]/.test(x.texto)).sort((a,b)=>a.creado.localeCompare(b.creado));
   h+=`<div class="card"><h3>Comentarios</h3>${cs.map(x=>`<div class="cm"><b>${esc(x.autor)}:</b> ${esc(x.texto)} ${puedo(x)?`<button class="btn sm" style="min-height:28px;padding:0 8px" data-delc="${esc(x.id)}" aria-label="Borrar comentario">×</button>`:""}</div>`).join("")}<form class="row" id="fCom" style="margin-top:8px"><input id="tCom" class="grow" maxlength="500" placeholder="Escribe un comentario" style="padding:11px;border:1px solid var(--line);border-radius:10px;font-size:16px"><button class="btn p">Enviar</button></form></div>`;
   h+=`<div class="btns"><button class="btn" data-act="ics">Añadir al calendario</button><button class="btn" data-act="wa">Compartir por WhatsApp</button></div>`;
@@ -552,7 +582,7 @@ function formFuente(ll){$("pane").innerHTML=`<h2>Fuente o punto de agua</h2><for
 
 /* ---------- fotos ---------- */
 function vFotos(){const fs=D.fotos.slice().sort((a,b)=>b.creado.localeCompare(a.creado));
-  $("view").innerHTML=`<div class="row sp"><h2>Fotos del club</h2><label class="btn sm p" style="display:flex;align-items:center">Subir<input type="file" accept="image/*" multiple hidden data-fotos=""></label></div>${fs.length?`<div class="gal">${fs.map(f=>`<button data-src="${esc(f.url)}" aria-label="Ver foto"><img loading="lazy" src="${esc(f.url)}" alt=""></button>`).join("")}</div>`:`<div class="empty">Aún no hay fotos.</div>`}`}
+  $("view").innerHTML=`<div class="row sp"><h2>Fotos del club</h2><label class="btn sm p" style="display:flex;align-items:center">Subir<input type="file" accept="image/*" multiple hidden data-fotos=""></label></div>${fs.length?htmlGal(ordenFotos(fs)):`<div class="empty">Aún no hay fotos.</div>`}`}
 
 /* ---------- club ---------- */
 function vClub(){
@@ -703,7 +733,8 @@ document.addEventListener("click",async e=>{
   if(t.dataset.close!==undefined)return cerrar();
   if(t.dataset.mod){filtroMod=t.dataset.mod;return vSalidas()}
   if(t.dataset.tb){tipoBar=t.dataset.tb;return vBares()}
-  if(t.dataset.src){$("lbImg").src=t.dataset.src;return $("lb").classList.add("on")}
+  if(t.dataset.foto)return verFoto(t.dataset.foto);
+  if(t.dataset.src){$("lbImg").src=t.dataset.src;$("lbCap").innerHTML="";return $("lb").classList.add("on")}
   if(t.dataset.asis)return setAsis(sid,t.dataset.asis);
   if(t.dataset.voto){const[vid,o]=t.dataset.voto.split(":");await ups("votos",{id:vid+":"+me.device,votacion_id:vid,opcion:+o,autor:me.nombre});return recargar("votos")}
   if(t.dataset.delc){await del("comentarios",t.dataset.delc);return recargar("comentarios")}
@@ -766,8 +797,7 @@ document.addEventListener("click",async e=>{
 });
 document.addEventListener("click",async e=>{const m=e.target.closest("[data-mat]");if(!m)return;const sid=$("view").dataset.sid;cerrar();await setAsis(sid,null,{material:m.dataset.mat||null})});
 document.addEventListener("submit",async e=>{if(e.target.id!=="fCom")return;e.preventDefault();const t=$("tCom").value.trim();if(!t)return;try{await ins("comentarios",{salida_id:$("view").dataset.sid,texto:t,autor:me.nombre});recargar("comentarios")}catch(err){toast(err.message)}});
-document.addEventListener("change",async e=>{if(!("fotos" in e.target.dataset))return;const files=[...e.target.files];if(!files.length)return;toast("Subiendo "+files.length+" foto"+(files.length>1?"s":"")+"…");
-  try{for(const f of files){const url=await subir("fotos",await reducir(f),"jpg","image/jpeg");await ins("fotos",{salida_id:e.target.dataset.fotos||null,url,autor:me.nombre})}await recargar("fotos");toast("Fotos subidas")}catch(err){toast(err.message)}});
+document.addEventListener("change",async e=>{if(!("fotos" in e.target.dataset))return;const files=[...e.target.files];e.target.value="";if(!files.length)return;formFotos(files,e.target.dataset.fotos)});
 $("lbX").onclick=()=>$("lb").classList.remove("on");
 $("sheet").onclick=e=>{if(e.target.id==="sheet")cerrar()};
 $("bAjustes").onclick=()=>location.hash="#ajustes";
