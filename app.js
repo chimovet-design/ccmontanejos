@@ -317,9 +317,15 @@ function vSalidas(){
   const next=pr.find(s=>s.estado!=="cancelada");
   let h="";
   h+=`<div class="saludo" id="saludo"><div class="sg"><div class="st">${saludoTxt()}, ${esc((me.nombre||"").split(" ")[0]||"ciclista")}</div><div class="sd">${esc((d=>d[0].toUpperCase()+d.slice(1))(new Date().toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"})))}</div></div><div class="sw" id="swx"><span class="muted">…</span></div></div>`;
-  ahoraMontanejos().then(w=>{const e=$("swx"),c=$("saludo");if(!e)return;if(!w){e.innerHTML="";return}const ic=WCODE(w.c),noche=!w.dia;
+  const pintaSal=(w,etq)=>{const e=$("swx"),c=$("saludo");if(!e)return;if(!w){e.innerHTML="";return}const ic=WCODE(w.c),noche=w.dia===false;
     c.classList.toggle("noche",noche);e.innerHTML=`<div class="si">${noche&&w.c<2?"🌙":ic[0]}</div><div><div class="stt">${w.t}°</div><div class="sdd">${esc(ic[1])}</div></div>`;
-    $("saludo").insertAdjacentHTML("beforeend",`<div class="sb"><span>🌡 sensación ${w.st}°</span><span>💨 ${w.v} km/h${w.r>=40?` · rachas ${w.r}`:""}</span><span>💧 ${w.p}% lluvia</span></div><div class="sm">${esc(fraseTiempo(w))}</div>`)});
+    c.insertAdjacentHTML("beforeend",`<div class="se">${etq}</div><div class="sb"><span>🌡 sensación ${w.st}°</span><span>💨 ${w.v} km/h${w.r>=40?` · rachas ${w.r}`:""}</span><span>💧 ${w.p}% lluvia</span></div><div class="sm">${esc(w.frase)}</div>`)};
+  if(next)meteo(next).then(R=>{const e=$("swx");if(!e)return;
+      if(!R){e.innerHTML="";return}
+      if(R.fuera){e.innerHTML="";$("saludo").insertAdjacentHTML("beforeend",`<div class="se">🗓 Próxima salida: ${esc(fDia(next.fecha))} · ${esc(next.hora||"")}</div><div class="sm">La previsión del tiempo aparece unos 15 días antes.</div>`);return}
+      const a=R.avisos[0];$("saludo").classList.add(R.nivel>=3?"peligro":R.nivel===2?"cuidado":"ok");
+      pintaSal({t:R.tmin===R.tmax?R.tmax:R.tmin+"–"+R.tmax,st:R.st,c:R.c,v:R.v,r:R.r,p:R.p,dia:true,frase:a?a.ic+" "+a.t+(R.avisos.length>1?" · y "+(R.avisos.length-1)+" aviso"+(R.avisos.length>2?"s":"")+" más":""):"🚴 Buen tiempo previsto para la salida."},`🗓 Tiempo para la próxima salida: <b>${esc(fDia(next.fecha))} · ${esc(next.hora||"08:00")}–${R.fin}</b>`)});
+  else ahoraMontanejos().then(w=>w&&pintaSal({...w,frase:fraseTiempo(w)},"📍 Ahora en Montanejos · no hay salidas programadas"));
   const avisosZona=D.zonas.filter(z=>!PUNTOS[z.tipo]&&(!z.caduca||z.caduca>=hoyISO()));
   if(avisosZona.length)h+=`<div class="aviso"><b>Avisos de zona:</b> ${avisosZona.slice(0,2).map(z=>esc(ZONAS[z.tipo]||z.tipo)+(z.texto?" · "+esc(z.texto):"")).join(" — ")} <a href="#mapa">ver mapa</a></div>`;
   const ch=cumpleHoy();if(ch.length)h+=`<div class="card" style="background:#fff6e0">🎂 <b>Hoy es el cumpleaños de ${ch.map(x=>esc(x.nombre)).join(" y ")}</b>. ¡Felicidades!</div>`;
