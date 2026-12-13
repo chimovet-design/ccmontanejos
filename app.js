@@ -178,6 +178,7 @@ function vSOS(){
 
 /* ---------- marcar un punto donde estoy ---------- */
 let aquiMk=null;
+const centrarAqui=(q,z)=>{if(!mapa)return;mapa.setView(q,z,{animate:false});const pn=$("aquiPanel"),mr=$("mapG").getBoundingClientRect();if(pn&&!pn.hidden){const top=pn.getBoundingClientRect().top,vis=Math.max(120,top-Math.max(mr.top,70));const objetivo=Math.max(mr.top,70)+vis/2,actual=mr.top+mr.height/2;mapa.panBy([0,actual-objetivo],{animate:false})}};
 const AQUI=[["Lo más habitual",[["peligro","⚠️ Aviso de peligro"],["perros","🐕 Perros sueltos"],["fuente","💧 Fuente"],["bar","🥖 Bar o restaurante"],["mirador","🏞 Panorámica / mirador"]]],
   ["Más avisos",[["batida","🦌 Batida de caza"],["obras","🚧 Obras"],["cortada","⛔ Pista o carretera cortada"],["gravilla","⚠️ Gravilla / firme malo"],["otro","❗ Otro aviso"]]],
   ["Más puntos",[["interes","📸 Punto de interés"],["descanso","🪑 Zona de descanso"],["aparcamiento","🅿️ Aparcamiento"]]]];
@@ -185,26 +186,27 @@ const AQPH={peligro:"Bajada con piedra suelta, curva cerrada…",perros:"Masía 
 async function marcarAqui(){
   if((location.hash||"").slice(1)!=="mapa"){location.hash="#mapa";setTimeout(marcarAqui,400);return}
   if(!mapa)return;
-  const pn=$("aquiPanel");pn.hidden=false;pn.innerHTML=`<div class="muted">📡 Buscando dónde estás… (la primera vez el móvil te pedirá permiso: dale a «Permitir»)</div>`;$("mapG").scrollIntoView({behavior:"smooth",block:"start"});toast("Buscando tu ubicación…");
+  const pn=$("aquiPanel");pn.hidden=false;$("bAtras").hidden=false;window.cancelarAqui=()=>{aquiMk?.remove();aquiMk=null;modoMapa=null;pn.hidden=true;$("bAtras").hidden=true;window.cancelarAqui=null};
+  pn.innerHTML=`<div class="row sp" style="align-items:center;margin-bottom:6px"><button type="button" class="atras" onclick="cancelarAqui&&cancelarAqui()">‹ Volver</button><b>Marcar un punto</b><span style="width:60px"></span></div><div class="muted">📡 Buscando dónde estás… (la primera vez el móvil te pedirá permiso: dale a «Permitir»)</div>`;$("mapG").scrollIntoView({behavior:"smooth",block:"start"});
   let ll,txt;
   try{const[la,lo,ac]=await posicion();ll=[la,lo];txt=`📍 Estás aquí (±${ac} m). Si no es el sitio exacto, arrastra el punto o toca en el mapa.`}
   catch(err){const c=mapa.getCenter();ll=[c.lat,c.lng];txt="⚠️ "+err.message+" Mientras tanto, puedes tocar en el mapa el sitio exacto."}
   if(!mapa)return;
   if(aquiMk)aquiMk.remove();
   aquiMk=L.marker(ll,{draggable:true,zIndexOffset:1000,icon:L.divIcon({className:"",html:'<div class="aquimk">📍</div>',iconSize:[40,40],iconAnchor:[20,38]})}).addTo(mapa);
-  mapa.setView(ll,16);modoMapa="aqui";
+  modoMapa="aqui";
   let movido=false;aquiMk.on("dragstart",()=>movido=true);mapa.on("click",()=>movido=true);
-  if(navigator.geolocation){const wid=navigator.geolocation.watchPosition(p=>{if(!aquiMk||movido||!mapa)return;const q=[p.coords.latitude,p.coords.longitude];aquiMk.setLatLng(q);mapa.setView(q,Math.max(mapa.getZoom(),16));const t=$("aqTxt");if(t)t.textContent="📍 Estás aquí (±"+Math.round(p.coords.accuracy)+" m). Si no es el sitio exacto, arrastra el punto o toca en el mapa."},()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:30000});setTimeout(()=>navigator.geolocation.clearWatch(wid),30000)}
+  if(navigator.geolocation){const wid=navigator.geolocation.watchPosition(p=>{if(!aquiMk||movido||!mapa)return;const q=[p.coords.latitude,p.coords.longitude];aquiMk.setLatLng(q);centrarAqui(q,Math.max(mapa.getZoom(),16));const t=$("aqTxt");if(t)t.textContent="📍 Estás aquí (±"+Math.round(p.coords.accuracy)+" m). Si no es el sitio exacto, arrastra el punto o toca en el mapa."},()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:30000});setTimeout(()=>navigator.geolocation.clearWatch(wid),30000)}
   const ma=new Date();ma.setDate(ma.getDate()+7);
-  pn.innerHTML=`<div id="aqTxt" style="font-size:14px;margin-bottom:8px">${esc(txt)}</div><form class="f" id="fAq">
-   <label>¿Qué hay aquí?<select id="aqT">${AQUI.map(([g,os])=>`<optgroup label="${g}">${os.map(([k,t])=>`<option value="${k}">${t}</option>`).join("")}</optgroup>`).join("")}</select></label>
+  pn.innerHTML=`<div class="row sp" style="align-items:center;margin-bottom:4px"><button type="button" class="atras" id="aqVol">‹ Volver</button><b>¿Qué hay aquí?</b><span style="width:60px"></span></div><div id="aqTxt" style="font-size:13px;margin-bottom:8px;color:var(--mute)">${esc(txt)}</div><form class="f" id="fAq">
+   <label>Elige<select id="aqT">${AQUI.map(([g,os])=>`<optgroup label="${g}">${os.map(([k,t])=>`<option value="${k}">${t}</option>`).join("")}</optgroup>`).join("")}</select></label>
    <label id="aqLN">Nombre o aviso concreto<input id="aqX" maxlength="140" placeholder="${esc(AQPH.peligro)}"></label>
    <label id="aqLC">Válido hasta (vacío = siempre)<input type="date" id="aqC" value="${isoOf(ma)}"></label>
    <div class="btns"><button type="button" class="btn" id="aqNo">Cancelar</button><button class="btn p" id="aqOk">Guardar en el mapa</button></div><p class="err" id="aqErr"></p></form>`;
   const ajustar=()=>{const t=$("aqT").value,aviso=!!ZONAS[t];$("aqLC").style.display=aviso?"":"none";$("aqX").placeholder=AQPH[t]||"";$("aqX").required=t==="fuente"||t==="otro";$("aqLN").firstChild.textContent=t==="fuente"?"Nombre de la fuente":t==="otro"?"Escribe el aviso":aviso?"Aviso concreto (opcional)":"Descripción (opcional)";$("aqOk").textContent=t==="bar"?"Seguir con los datos del bar":"Guardar en el mapa"};
-  $("aqT").onchange=ajustar;ajustar();
-  const fin=()=>{aquiMk?.remove();aquiMk=null;modoMapa=null;pn.hidden=true};
-  $("aqNo").onclick=fin;
+  $("aqT").onchange=ajustar;ajustar();setTimeout(()=>centrarAqui(ll,16),60);
+  const fin=()=>window.cancelarAqui&&window.cancelarAqui();
+  $("aqNo").onclick=fin;$("aqVol").onclick=fin;
   $("fAq").onsubmit=async e=>{e.preventDefault();const p=aquiMk.getLatLng(),q=[+p.lat.toFixed(6),+p.lng.toFixed(6)],t=$("aqT").value,x=$("aqX").value.trim();$("aqErr").textContent="";$("aqOk").disabled=true;
     try{
       if(t==="bar"){fin();formBar(null,q);return}
@@ -242,7 +244,7 @@ const pin=(c,t)=>L.divIcon({className:"",html:`<div style="background:${c};color
 function route(){
   const h=(location.hash||"#salidas").slice(1);const[v,id]=h.split(/-(.+)/);
   document.querySelectorAll(".tabs a").forEach(a=>a.classList.toggle("on",a.dataset.t===v||(v==="salida"&&a.dataset.t==="salidas")||(v==="bar"&&a.dataset.t==="bares")));
-  if(mapa){mapa.remove();mapa=null}aquiMk=null;if(modoMapa==="aqui")modoMapa=null;
+  if(mapa){mapa.remove();mapa=null}aquiMk=null;window.cancelarAqui=null;if(modoMapa==="aqui")modoMapa=null;
   const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev}[v]||vSalidas;
   $("view").innerHTML="";fn(id);window.scrollTo(0,0);
   const cur=v+(id?"-"+id:"");if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
@@ -252,7 +254,7 @@ function route(){
 /* ---------- volver atrás ---------- */
 const PESTANAS=["salidas","bares","mapa","fotos","club"],PILA=[];
 const PADRE={salida:"salidas",bar:"bares",lista:"bares",rutas:"club",fijas:"club",marchas:"club",pedidos:"club",pedido:"pedidos",socios:"club",avisosapp:"ajustes",dev:"ajustes",ajustes:"salidas"};
-function atras(){if(PILA.length>1)history.back();else{const v=(location.hash||"#salidas").slice(1).split(/-(.+)/)[0];location.replace("#"+(PADRE[v]||"salidas"))}}
+function atras(){if(window.cancelarAqui){window.cancelarAqui();return}if(PILA.length>1)history.back();else{const v=(location.hash||"#salidas").slice(1).split(/-(.+)/)[0];location.replace("#"+(PADRE[v]||"salidas"))}}
 $("bAtras").onclick=atras;
 // deslizar desde el borde izquierdo
 let tx=null,ty=0;
@@ -533,7 +535,7 @@ function formBar(b,ll){
 /* ---------- mapa general ---------- */
 let modoMapa=null;
 function vMapa(){
-  $("view").innerHTML=`<button class="btn p" data-act="aqui" style="width:100%;min-height:48px;margin-bottom:8px">📍 Marcar donde estoy (fuente, peligro…)</button><div class="chips" style="margin-bottom:8px"><button class="chip" data-mm="zona">+ Aviso de zona</button><button class="chip" data-mm="fuente">+ Fuente</button><button class="chip" data-mm="bar">+ Bar</button></div><div class="muted" id="mmTxt" style="margin-bottom:6px">Almuerzos en verde, cerveza en amarillo, fuentes en azul, avisos en rojo y puntos de interés en morado.</div><div style="position:relative"><div class="mapbig" id="mapG"></div><button class="locbtn" data-act="yo" aria-label="Ir a mi ubicación">◎</button></div><div class="card" id="aquiPanel" hidden style="margin-top:10px"></div>`;
+  $("view").innerHTML=`<button class="btn p" data-act="aqui" style="width:100%;min-height:48px;margin-bottom:8px">📍 Marcar donde estoy (fuente, peligro…)</button><div class="chips" style="margin-bottom:8px"><button class="chip" data-mm="zona">+ Aviso de zona</button><button class="chip" data-mm="fuente">+ Fuente</button><button class="chip" data-mm="bar">+ Bar</button></div><div class="muted" id="mmTxt" style="margin-bottom:6px">Almuerzos en verde, cerveza en amarillo, fuentes en azul, avisos en rojo y puntos de interés en morado.</div><div style="position:relative"><div class="mapbig" id="mapG"></div><button class="locbtn" data-act="yo" aria-label="Ir a mi ubicación">◎</button></div><div class="aquifix" id="aquiPanel" hidden></div>`;
   mapa=nuevoMapa($("mapG"),MONTANEJOS,10);if(!mapa)return;
   D.bares.filter(b=>b.lat).forEach(b=>L.marker([b.lat,b.lon],{icon:pin(b.tipo==="cerveza"?"#e8a317":"#72b43a",esc(b.nombre))}).addTo(mapa).on("click",()=>location.hash="#bar-"+b.id));
   D.fuentes.filter(f=>f.lat).forEach(f=>L.marker([f.lat,f.lon],{icon:pin("#1e6fd9","💧 "+esc(f.nombre))}).addTo(mapa).bindPopup(`<b>${esc(f.nombre)}</b><br>${esc(f.notas||"")}${puedo(f)?`<br><button data-delf="${esc(f.id)}">Borrar</button>`:""}`));
