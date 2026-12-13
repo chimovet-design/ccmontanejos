@@ -114,7 +114,8 @@ async function meteo(s){
   R.avisos=A.sort((a,b)=>b.n-a.n);R.nivel=A.length?A[0].n:0;return R;
 }
 let wxT=null;
-function wxVivo(get,ids){const run=()=>{clearTimeout(wxT);wxT=setTimeout(async()=>{const e=$("wxForm");if(!e)return;const o=get();if(!o.fecha)return;e.innerHTML=`<div class="muted" style="font-size:13px">Mirando el tiempo…</div>`;const R=await meteo(o);if(!$("wxForm"))return;e.innerHTML=R&&!R.fuera?`<div class="wxbox"><b style="font-size:13px">Tiempo previsto ${esc(o.hora||"")}–${R.fin}: ${WCODE(R.c)[0]} ${R.tmin}–${R.tmax}°, ${R.p} % lluvia, rachas ${R.r} km/h</b>${htmlAvisosWx(R)}</div>`:(R?.fuera?`<div class="muted" style="font-size:13px">La previsión del tiempo aparece unos 15 días antes.</div>`:"")},500)};
+function bromasForm(hor,km){const h=$(hor),k=$(km);if(h)h.addEventListener("change",()=>{if(h.value&&h.value<"07:00")madrugador()});if(k)k.addEventListener("change",()=>{if(+k.value>100)paliza()})}
+function wxVivo(get,ids){const run=()=>{clearTimeout(wxT);wxT=setTimeout(async()=>{const e=$("wxForm");if(!e)return;const o=get();if(!o.fecha)return;e.innerHTML=`<div class="muted" style="font-size:13px">Mirando el tiempo…</div>`;const R=await meteo(o);if(!$("wxForm"))return;if(R&&!R.fuera&&R.p>=70)nadar();e.innerHTML=R&&!R.fuera?`<div class="wxbox"><b style="font-size:13px">Tiempo previsto ${esc(o.hora||"")}–${R.fin}: ${WCODE(R.c)[0]} ${R.tmin}–${R.tmax}°, ${R.p} % lluvia, rachas ${R.r} km/h</b>${htmlAvisosWx(R)}</div>`:(R?.fuera?`<div class="muted" style="font-size:13px">La previsión del tiempo aparece unos 15 días antes.</div>`:"")},500)};
   ids.forEach(id=>{const el=$(id);if(el){el.addEventListener("change",run);el.addEventListener("click",()=>setTimeout(run,50))}});run()}
 const saludoTxt=()=>{const h=new Date().getHours();return h>=6&&h<13?"Buenos días":h>=13&&h<21?"Buenas tardes":"Buenas noches"};
 let AHORA=null,DONDE=null;
@@ -136,7 +137,14 @@ const PUNTOS_SAL=["Pl. España","Fuente del León","Xauen","Gasolinera"];
 const normP=v=>{const t=String(v||"").trim();return t==="Pl. España, Montanejos"?"Pl. España":t};
 function selPunto(id,val){const v=normP(val||PUNTOS_SAL[0]),otro=!PUNTOS_SAL.includes(v);return `<label>Punto de salida<select id="${id}S" onchange="document.getElementById('${id}').hidden=this.value!=='__otro';if(this.value==='__otro')document.getElementById('${id}').focus()">${PUNTOS_SAL.map(p=>`<option ${p===v?"selected":""}>${p}</option>`).join("")}<option value="__otro" ${otro?"selected":""}>Otro sitio…</option></select></label><input id="${id}" maxlength="100" placeholder="Escribe el punto de salida" value="${otro?esc(v):""}" ${otro?"":"hidden"}>`}
 const valPunto=id=>{const s=document.getElementById(id+"S").value;return s==="__otro"?(document.getElementById(id).value.trim()||PUNTOS_SAL[0]):s};
-function desmayao(){document.querySelector(".desmayo")?.remove();const d=document.createElement("div");d.className="desmayo";d.innerHTML=`<div><span>😵‍💫</span><b>¡Desmayao!</b><small>¿Sin almuerzo? Tú verás… 🥖</small></div>`;document.body.appendChild(d);d.onclick=()=>d.remove();setTimeout(()=>d.classList.add("fuera"),2300);setTimeout(()=>d.remove(),2800)}
+function broma(e,t,x,col){document.querySelector(".desmayo")?.remove();const d=document.createElement("div");d.className="desmayo";d.innerHTML=`<div><span>${e}</span><b style="${col?"color:"+col:""}">${t}</b><small>${x}</small></div>`;document.body.appendChild(d);d.onclick=()=>d.remove();setTimeout(()=>d.classList.add("fuera"),2300);setTimeout(()=>d.remove(),2800)}
+const unaVez=(k,f)=>{const h=hoyISO();if(LS("ccm-broma-"+k)===h)return;LS("ccm-broma-"+k,h);f()};
+const rajao=()=>unaVez("rajao",()=>broma("🐔","¡Rajao!","Ya te veremos en el almuerzo…","#c62828"));
+const madrugador=()=>unaVez("madru",()=>broma("🐓","¡Madrugador!","¿Has dormido algo?","#e08a00"));
+const paliza=()=>unaVez("paliza",()=>broma("🦵","¡Vaya paliza!","Ve avisando a la ambulancia 🚑","#7b1fa2"));
+const nadar=()=>unaVez("nadar",()=>broma("🏊","¿Pedalear o nadar?","Que la previsión dice agua… ☔","#1e6fd9"));
+const desmayao=()=>broma("😵‍💫","¡Desmayao!","¿Sin almuerzo? Tú verás… 🥖");
+const querida=()=>unaVez("querida",()=>broma("🔋","¡A disfrutar de la querida!","Con motor y sin sufrir… 😏","#2e7d32"));
 const COLN=["#2e7d32","#1e6fd9","#e08a00","#c62828"];
 function htmlAvisosWx(R,corto){if(!R)return "";if(R.fuera)return `<div class="muted">La previsión aparece unos 15 días antes.</div>`;
   if(!R.avisos.length)return `<div class="wxok">✅ Sin avisos de tiempo para esa salida.</div>`;
@@ -166,11 +174,12 @@ function formRapida(){
   <div id="wxForm"></div>
   <div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="rOk">Publicar y avisar</button></div><p class="err" id="rErr"></p></form>`;
   $("sheet").classList.add("on");
-  $("segMod").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.mod=b.dataset.m;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x===b))};
+  $("segMod").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.m==="e-MTB"&&F.mod!=="e-MTB")querida();F.mod=b.dataset.m;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x===b))};
   $("segDia").onclick=e=>{const b=e.target.closest("button");if(!b)return;[...$("segDia").children].forEach(x=>x.classList.toggle("on",x===b));if(b.dataset.d==="otro"){$("rFec").hidden=false;$("rFec").focus()}else{$("rFec").hidden=true;$("rFec").value=b.dataset.d;$("rFec").dispatchEvent(new Event("change"))}};
   $("rSegAlm").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.alm=b.dataset.al==="1";if(!F.alm)desmayao();[...$("rSegAlm").children].forEach(x=>x.classList.toggle("on",x===b));$("rAlmL").style.display=F.alm?"":"none";const r=ruta($("rRuta").value);if(F.alm&&r?.almuerzo_id&&!$("rAlm").value)$("rAlm").value=r.almuerzo_id};
   $("rRuta").onchange=()=>{const r=ruta($("rRuta").value);if(!r)return;if(r.km)$("rKm").value=r.km;if(r.modalidad&&MOD[r.modalidad]){F.mod=r.modalidad;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x.dataset.m===F.mod))}};
   wxVivo(()=>{const r=ruta($("rRuta").value);return{fecha:$("rFec").value,hora:$("rHor").value,km:$("rKm").value||r?.km,modalidad:F.mod,gpx_url:r?.gpx_url||null,ruta_id:$("rRuta").value}},["rFec","rHor","rKm","rRuta","segMod","segDia"]);
+  bromasForm("rHor","rKm");$("rRuta").addEventListener("change",()=>{if(+$("rKm").value>100)paliza()});
   $("fRap").onsubmit=async e=>{e.preventDefault();$("rOk").disabled=true;$("rErr").textContent="";
     const r=ruta($("rRuta").value);
     const row={modalidad:F.mod,ruta_id:r?.id||null,titulo:r?r.nombre:"Salida de "+me.nombre,fecha:$("rFec").value,hora:$("rHor").value,punto:valPunto("rPun"),km:$("rKm").value||r?.km||null,desnivel:r?.desnivel||null,gpx_url:r?.gpx_url||null,enlace:r?.enlace||null,almuerzo_id:F.alm?($("rAlm").value||null):null,almuerzo_txt:F.alm?null:SINALM,notas:$("rNot").value.trim()||null};
@@ -441,13 +450,14 @@ function formSalida(s){
   ${s?"":`<label>Votación (opcional): pregunta y opciones separadas por comas<input id="sVotQ" maxlength="100" placeholder="¿Dónde almorzamos?"><input id="sVotO" maxlength="200" placeholder="Bar Traga, Bar La Puebla"></label>`}
   <div id="wxForm"></div><p class="err" id="sErr"></p><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="sOk">${s?"Guardar":"Publicar y avisar"}</button></div></form>`;
   $("sheet").classList.add("on");
-  $("segMod").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.mod=b.dataset.m;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x===b))};
+  $("segMod").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.m==="e-MTB"&&F.mod!=="e-MTB")querida();F.mod=b.dataset.m;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x===b))};
   $("sRuta").onchange=()=>{const r=ruta($("sRuta").value);if(!r)return;$("sTit").value=r.nombre;if(r.km)$("sKm").value=r.km;if(r.desnivel)$("sDes").value=r.desnivel;if(r.almuerzo_id&&F.alm)$("sAlm").value=r.almuerzo_id;if(r.enlace)$("sEnl").value=r.enlace;if(r.gpx_url){F.gpx=r.gpx_url;$("gpxInfo").textContent="GPX de la ruta del club."}if(r.modalidad&&MOD[r.modalidad]){F.mod=r.modalidad;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x.dataset.m===F.mod))}};
   $("sGpx").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("gpxInfo").textContent="Subiendo GPX…";try{F.gpx=await subir("gpx",f,"gpx","application/gpx+xml");const g=await gpx(F.gpx);if(g){if(!$("sKm").value)$("sKm").value=g.km.toFixed(0);if(!$("sDes").value)$("sDes").value=g.up;F.lat=g.pts[0]?.[0];F.lon=g.pts[0]?.[1]}$("gpxInfo").textContent=g?`GPX cargado: ${g.km.toFixed(1)} km y ${g.up} m de desnivel.`:"GPX subido."}catch(err){$("gpxInfo").textContent=err.message}};
   $("bRec").onclick=async()=>{const g=F.gpx?await gpx(F.gpx):null;const list=recomendar(F.mod,g);$("recs").innerHTML=list.length?list.map(x=>`<button type="button" class="btn sm" style="width:100%;margin-bottom:6px;justify-content:space-between;display:flex;align-items:center" data-rec="${esc(x.b.id)}"><span>${esc(x.b.nombre)} · ${esc(x.b.pueblo||"")}</span><b>${x.n?fmtN(x.n)+"★":"nuevo"}${x.cerca?" · en ruta":""}</b></button>`).join(""):`<div class="muted">No hay bares todavía.</div>`};
   $("recs").onclick=e=>{const b=e.target.closest("[data-rec]");if(b){$("sAlm").value=b.dataset.rec;$("recs").innerHTML=""}};
   $("segAlm").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.alm=b.dataset.al==="1";if(!F.alm)desmayao();[...$("segAlm").children].forEach(x=>x.classList.toggle("on",x===b));$("almBox").hidden=!F.alm};
   wxVivo(()=>({fecha:$("sFec").value,hora:$("sHor").value,km:$("sKm").value,modalidad:F.mod,gpx_url:F.gpx,ruta_id:$("sRuta").value,almuerzo_id:F.alm?$("sAlm").value:null}),["sFec","sHor","sKm","sRuta","sGpx","segMod"]);
+  bromasForm("sHor","sKm");$("sRuta").addEventListener("change",()=>{if(+$("sKm").value>100)paliza()});
   $("fSal").onsubmit=async e=>{e.preventDefault();$("sOk").disabled=true;$("sErr").textContent="";
     const row={modalidad:F.mod,ruta_id:$("sRuta").value||null,titulo:$("sTit").value.trim(),fecha:$("sFec").value,hora:$("sHor").value,punto:valPunto("sPun"),km:$("sKm").value||null,desnivel:$("sDes").value||null,nivel:$("sNiv").value||null,ritmo:$("sRit").value.trim()||null,gpx_url:F.gpx,enlace:safeUrl($("sEnl").value.trim())||null,almuerzo_id:F.alm?($("sAlm").value||null):null,almuerzo_txt:F.alm?(sinAlm(F.id&&D.salidas.find(x=>x.id===F.id))?null:(D.salidas.find(x=>x.id===F.id)?.almuerzo_txt||null)):SINALM,cerveza_id:$("sCer").value||null,livetrack:safeUrl($("sLiv").value.trim())||null,plazas:$("sPlz").value||null,notas:$("sNot").value.trim()||null};
     if(F.lat){row.lat=F.lat;row.lon=F.lon}
@@ -784,7 +794,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.quien!==undefined)return toast("🚴 "+t.dataset.quien);
   if(t.dataset.foto)return verFoto(t.dataset.foto);
   if(t.dataset.src){$("lbImg").src=t.dataset.src;$("lbCap").innerHTML="";return $("lb").classList.add("on")}
-  if(t.dataset.asis)return setAsis(sid,t.dataset.asis);
+  if(t.dataset.asis){if(t.dataset.asis==="no")rajao();return setAsis(sid,t.dataset.asis)}
   if(t.dataset.voto){const[vid,o]=t.dataset.voto.split(":");await ups("votos",{id:vid+":"+me.device,votacion_id:vid,opcion:+o,autor:me.nombre});return recargar("votos")}
   if(t.dataset.delc){await del("comentarios",t.dataset.delc);return recargar("comentarios")}
   if(t.dataset.mm){modoMapa=t.dataset.mm;$("mmTxt").textContent="Toca en el mapa el sitio exacto.";return}
