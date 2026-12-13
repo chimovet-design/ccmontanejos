@@ -40,7 +40,7 @@ function reducir(file,max=1600,q=.82){return new Promise((ok,ko)=>{const u=URL.c
 const puedo=row=>row&&(row.device===me.device||!!me.junta);
 
 /* ---------- datos ---------- */
-const T=["salidas","asistencias","bares","resenas","rutas","fijas","avisos","zonas","fuentes","votaciones","votos","eventos","evento_apuntados","pedidos","pedido_lineas","socios","fotos","comentarios","listas","lista_apuntados"];
+const T=["salidas","asistencias","bares","resenas","rutas","fijas","avisos","zonas","fuentes","votaciones","votos","eventos","evento_apuntados","pedidos","pedido_lineas","socios","fotos","comentarios","listas","lista_apuntados","colaboradores"];
 const D={};T.forEach(t=>D[t]=[]);
 async function cargar(){
   const res=await Promise.all(T.map(t=>api(t+"?select=*").catch(()=>[])));
@@ -289,6 +289,34 @@ function verFoto(id){const f=D.fotos.find(x=>String(x.id)===String(id));if(!f)re
     try{try{await upd("fotos",f.id,{titulo:t.trim()||null})}catch(err){if(!/column|schema|titulo/i.test(err.message))throw err;const q=new URLSearchParams();if(t.trim())q.set("t",t.trim());if(m.d)q.set("f",m.d);await upd("fotos",f.id,{url:urlLimpia(f.url)+(q.toString()?"#"+q.toString():"")})}
       await recargar("fotos");verFoto(f.id);toast("Título guardado")}catch(err){toast(err.message)}}}
 
+/* ---------- Ciclofest · colaboración ---------- */
+const CUANDO={todo:["🎉","Todo el evento"],marcha:["🚴","Día de la marcha"],family:["👨‍👩‍👧","Día de la family"]};
+const RELAC=["Yo","Familiar","Amigo/a","Compañero/a","Otro"];
+function vCiclofest(){
+  const cs=D.colaboradores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));
+  const n=k=>cs.filter(c=>c.cuando===k).length;
+  let h=`<div class="cfhead"><div class="cft">🎉 Ciclofest</div><div class="cfs">Colaboración</div><p>Apúntate tú y apunta a familiares y amigos que quieran echar una mano: todo el evento, el día de la marcha o el día de la family.</p>
+  <div class="cfnum">${Object.entries(CUANDO).map(([k,[e,t]])=>`<div><b>${n(k)}</b><span>${e} ${t}</span></div>`).join("")}</div><div class="cftot">${cs.length} colaborador${cs.length===1?"":"es"} en total</div></div>
+  <div class="card"><h3>Apuntar a alguien</h3><form class="f" id="fCf" style="margin-top:8px">
+   <label>Nombre y apellidos<input id="cfN" required maxlength="60" placeholder="Nombre y apellidos" value="${cs.some(c=>c.device===me.device&&c.relacion==="Yo")?"":esc(me.nombre)}"></label>
+   <div class="two"><label>¿Quién es?<select id="cfR">${RELAC.map(r=>`<option ${r==="Yo"&&!cs.some(c=>c.device===me.device&&c.relacion==="Yo")?"selected":""}>${r}</option>`).join("")}</select></label>
+   <label>¿Cuándo colabora?<select id="cfC">${Object.entries(CUANDO).map(([k,[e,t]])=>`<option value="${k}">${e} ${t}</option>`).join("")}</select></label></div>
+   <label>Notas (opcional)<input id="cfX" maxlength="120" placeholder="Solo por la mañana, lleva furgoneta, avituallamiento…"></label>
+   <p class="err" id="cfE"></p><button class="btn p">Apuntar</button></form></div>`;
+  for(const [k,[e,t]] of Object.entries(CUANDO)){const l=cs.filter(c=>c.cuando===k);if(!l.length)continue;
+    h+=`<h2>${e} ${t} · ${l.length}</h2><div class="card">${l.map(c=>`<div class="row sp cm" style="align-items:center"><span><b>${esc(c.nombre)}</b>${c.relacion&&c.relacion!=="Yo"?` <span class="muted">· ${esc(c.relacion)}${c.autor?" de "+esc(c.autor):""}</span>`:""}${c.notas?`<br><span class="muted" style="font-size:13px">${esc(c.notas)}</span>`:""}</span>${puedo(c)?`<button class="btn sm r" data-delcf="${esc(c.id)}" aria-label="Quitar">✕</button>`:""}</div>`).join("")}</div>`}
+  if(cs.length)h+=`<button class="btn" id="cfWa" style="width:100%;margin-top:6px">Compartir la lista por WhatsApp</button>`;
+  $("view").innerHTML=h;
+  $("cfR").onchange=()=>{if($("cfR").value!=="Yo"&&$("cfN").value===me.nombre)$("cfN").value="";if($("cfR").value==="Yo"&&!$("cfN").value)$("cfN").value=me.nombre};
+  $("fCf").onsubmit=async e=>{e.preventDefault();const nom=$("cfN").value.trim().replace(/\s+/g," ");
+    if(nom.split(" ").length<2){$("cfE").textContent="Pon nombre y apellidos.";return}
+    if(D.colaboradores.some(c=>c.nombre.toLowerCase()===nom.toLowerCase()&&c.cuando===$("cfC").value)){$("cfE").textContent="Esa persona ya está apuntada ahí.";return}
+    try{await ins("colaboradores",{nombre:nom,relacion:$("cfR").value,cuando:$("cfC").value,notas:$("cfX").value.trim()||null,autor:me.nombre});await recargar("colaboradores");toast("¡Apuntado! Gracias 🙌")}catch(err){$("cfE").textContent=err.message}};
+  $("view").querySelectorAll("[data-delcf]").forEach(b=>b.onclick=async()=>{if(!confirmar("¿Quitar de la lista?"))return;try{await del("colaboradores",b.dataset.delcf);await recargar("colaboradores")}catch(err){toast(err.message)}});
+  if($("cfWa"))$("cfWa").onclick=()=>{const txt="🎉 *Ciclofest · Colaboradores*\n"+Object.entries(CUANDO).map(([k,[e,t]])=>{const l=cs.filter(c=>c.cuando===k);return l.length?`\n${e} *${t}* (${l.length})\n`+l.map(c=>"· "+c.nombre+(c.notas?" ("+c.notas+")":"")).join("\n"):""}).join("\n")+`\n\nTotal: ${cs.length}. Apúntate en la app: ${location.href.split("#")[0]}#ciclofest`;
+    if(navigator.share){navigator.share({text:txt}).catch(()=>{});return}location.href="https://wa.me/?text="+encodeURIComponent(txt)};
+}
+
 /* ---------- GPX ---------- */
 const GPX={};
 async function gpx(url){
@@ -317,7 +345,7 @@ function route(){
   const h=(location.hash||"#salidas").slice(1);const[v,id]=h.split(/-(.+)/);
   document.querySelectorAll(".tabs a").forEach(a=>a.classList.toggle("on",a.dataset.t===v||(v==="salida"&&a.dataset.t==="salidas")||(v==="bar"&&a.dataset.t==="bares")));
   if(heroMap){heroMap.remove();heroMap=null}if(mapa){mapa.remove();mapa=null}aquiMk=null;window.cancelarAqui=null;if(modoMapa==="aqui")modoMapa=null;
-  const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev}[v]||vSalidas;
+  const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev,ciclofest:vCiclofest}[v]||vSalidas;
   $("view").innerHTML="";fn(id);window.scrollTo(0,0);
   const cur=v+(id?"-"+id:"");if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
   $("bAtras").hidden=(v==="salidas"||!v)&&!id;
@@ -325,7 +353,7 @@ function route(){
 }
 /* ---------- volver atrás ---------- */
 const PESTANAS=["salidas","bares","mapa","fotos","club"],PILA=[];
-const PADRE={salida:"salidas",bar:"bares",lista:"bares",rutas:"club",fijas:"club",marchas:"club",pedidos:"club",pedido:"pedidos",socios:"club",avisosapp:"ajustes",dev:"ajustes",ajustes:"salidas"};
+const PADRE={ciclofest:"club",salida:"salidas",bar:"bares",lista:"bares",rutas:"club",fijas:"club",marchas:"club",pedidos:"club",pedido:"pedidos",socios:"club",avisosapp:"ajustes",dev:"ajustes",ajustes:"salidas"};
 function atras(){if(window.cancelarAqui){window.cancelarAqui();return}if(PILA.length>1)history.back();else{const v=(location.hash||"#salidas").slice(1).split(/-(.+)/)[0];location.replace("#"+(PADRE[v]||"salidas"))}}
 $("bAtras").onclick=atras;
 // deslizar desde el borde izquierdo
@@ -654,6 +682,7 @@ function vFotos(){const fs=D.fotos.slice().sort((a,b)=>b.creado.localeCompare(a.
 function vClub(){
   const av=D.avisos.slice().sort((a,b)=>(b.fijado-a.fijado)||b.creado.localeCompare(a.creado));
   let h=`<h2>Tablón</h2>${av.slice(0,5).map(a=>`<div class="card">${a.fijado?`<span class="tag" style="background:var(--g)">Fijado</span> `:""}<b>${esc(a.titulo)}</b><p style="margin:6px 0;white-space:pre-wrap">${esc(a.texto||"")}</p><div class="muted">${esc(a.autor||"")}${puedo(a)?` · <button class="btn sm" data-dela="${esc(a.id)}">Borrar</button>`:""}</div></div>`).join("")||`<div class="empty">Sin avisos.</div>`}<button class="btn" data-act="nuevoaviso" style="width:100%">Publicar en el tablón</button>`;
+  {const nc=D.colaboradores.length;h+=`<a href="#ciclofest" class="cfbanner"><span class="cfi">🎉</span><span><b>Ciclofest · Colaboración</b><small>${nc?nc+" colaborador"+(nc===1?"":"es")+" apuntado"+(nc===1?"":"s"):"Apúntate tú y apunta a quien quiera echar una mano"}</small></span><span>›</span></a>`}
   h+=`<h2>Más</h2><div class="btns" style="flex-direction:column">${[["#marchas","Marchas y eventos"],["#pedidos","Pedidos de equipación"],["#socios","Socios"],["#rutas","Rutas del club"],["#avisosapp","Avisos al móvil"]].map(([u,t])=>`<a class="btn" href="${u}" style="display:flex;align-items:center;justify-content:space-between;text-decoration:none"><span>${t}</span><span>›</span></a>`).join("")}</div>`;
   h+=htmlEncuestas()+htmlPasaporte()+htmlStats()+htmlInsignias();
   $("view").innerHTML=h;

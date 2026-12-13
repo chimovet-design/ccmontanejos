@@ -16,13 +16,18 @@ jobs:
     if: github.event.schedule == '2 18,19 * * *' || github.event.schedule == '2 5,6 * * *'
     runs-on: ubuntu-latest
     steps:
-      - name: Aviso de cumpleaños (víspera a las 20:00, el día a las 7:00)
+      - name: Cumpleaños (víspera 20:00 y día 7:00) y recordatorio de salidas de mañana (20:00)
         run: |
           H=$(TZ=Europe/Madrid date +%-H)
           if [ "$H" -ge 20 ]; then M=vispera; elif [ "$H" -ge 7 ] && [ "$H" -lt 12 ]; then M=hoy; else echo "Aún no es la hora ($H h en Madrid)"; exit 0; fi
           curl -s -X POST "https://surqzsiqsvbytzjdhhsb.supabase.co/functions/v1/avisar" \
             -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
             -d "{\"tipo\":\"cumple\",\"momento\":\"$M\"}"
+          if [ "$M" = "vispera" ]; then
+            curl -s -X POST "https://surqzsiqsvbytzjdhhsb.supabase.co/functions/v1/avisar" \
+              -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
+              -d '{"tipo":"recordatorio"}'
+          fi
   avisos:
     if: github.event.schedule == '13 17 * * *' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest

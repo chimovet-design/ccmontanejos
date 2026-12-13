@@ -210,3 +210,9 @@ canvas.prof{width:100%;height:70px;display:block}
 @keyframes dmSale{to{opacity:0;transform:translateY(40px) rotate(12deg)}}
 .desmayo div{max-width:84vw;box-sizing:border-box}.desmayo span{white-space:nowrap}.desmayo b{line-height:1.15}
 .diasdesc{display:flex;flex-wrap:wrap;gap:6px}.diasdesc label{display:flex;align-items:center;gap:4px;border:1px solid var(--line);border-radius:10px;padding:5px 8px;font-size:13px;background:#fff}.diasdesc input{width:auto;margin:0}
+.cfbanner{display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#ff7a18,#e8366b);color:#fff;border-radius:18px;padding:14px 16px;margin:10px 0 4px;text-decoration:none;box-shadow:0 4px 14px rgba(232,54,107,.3)}
+.cfbanner .cfi{font-size:30px}.cfbanner b{display:block;font-size:17px}.cfbanner small{display:block;opacity:.92;font-size:13px}.cfbanner>span:last-child{margin-left:auto;font-size:26px}
+.cfhead{background:linear-gradient(135deg,#ff7a18,#e8366b);color:#fff;border-radius:20px;padding:16px;margin-bottom:12px}
+.cfhead .cft{font-size:24px;font-weight:800}.cfhead .cfs{font-size:15px;opacity:.95;font-weight:600}.cfhead p{font-size:14px;margin:8px 0 10px;opacity:.95}
+.cfnum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center}.cfnum div{background:rgba(255,255,255,.2);border-radius:12px;padding:8px 4px}.cfnum b{display:block;font-size:22px}.cfnum span{font-size:11.5px}
+.cftot{text-align:center;font-size:13px;margin-top:8px;opacity:.95}
