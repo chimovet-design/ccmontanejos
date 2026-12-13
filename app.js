@@ -186,7 +186,7 @@ const AQPH={peligro:"Bajada con piedra suelta, curva cerrada…",perros:"Masía 
 async function marcarAqui(){
   if((location.hash||"").slice(1)!=="mapa"){location.hash="#mapa";setTimeout(marcarAqui,400);return}
   if(!mapa)return;
-  const pn=$("aquiPanel");pn.hidden=false;$("bAtras").hidden=false;window.cancelarAqui=()=>{aquiMk?.remove();aquiMk=null;modoMapa=null;pn.hidden=true;$("bAtras").hidden=true;window.cancelarAqui=null};
+  const pn=$("aquiPanel");pn.hidden=false;$("bAtras").hidden=false;window.cancelarAqui=()=>{aquiMk?.remove();aquiMk=null;modoMapa=null;pn.hidden=true;window.cancelarAqui=null};
   pn.innerHTML=`<div class="row sp" style="align-items:center;margin-bottom:6px"><button type="button" class="atras" onclick="cancelarAqui&&cancelarAqui()">‹ Volver</button><b>Marcar un punto</b><span style="width:60px"></span></div><div class="muted">📡 Buscando dónde estás… (la primera vez el móvil te pedirá permiso: dale a «Permitir»)</div>`;$("mapG").scrollIntoView({behavior:"smooth",block:"start"});
   let ll,txt;
   try{const[la,lo,ac]=await posicion();ll=[la,lo];txt=`📍 Estás aquí (±${ac} m). Si no es el sitio exacto, arrastra el punto o toca en el mapa.`}
