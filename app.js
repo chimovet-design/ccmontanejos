@@ -114,7 +114,7 @@ async function meteo(s){
   R.avisos=A.sort((a,b)=>b.n-a.n);R.nivel=A.length?A[0].n:0;return R;
 }
 let wxT=null;
-function bromasForm(hor,km){const h=$(hor),k=$(km);if(h)h.addEventListener("change",()=>{if(h.value&&h.value<"07:00")madrugador()});if(k)k.addEventListener("change",()=>{if(+k.value>100)paliza()})}
+function bromasForm(hor,km){const h=$(hor),k=$(km);if(h)h.addEventListener("change",()=>{if(h.value>"07:00"){gandul();h.dataset.gandul="1"}});if(k)k.addEventListener("change",()=>{if(+k.value>100)paliza()})}
 function wxVivo(get,ids){const run=()=>{clearTimeout(wxT);wxT=setTimeout(async()=>{const e=$("wxForm");if(!e)return;const o=get();if(!o.fecha)return;e.innerHTML=`<div class="muted" style="font-size:13px">Mirando el tiempo…</div>`;const R=await meteo(o);if(!$("wxForm"))return;if(R&&!R.fuera&&R.p>=70)nadar();e.innerHTML=R&&!R.fuera?`<div class="wxbox"><b style="font-size:13px">Tiempo previsto ${esc(o.hora||"")}–${R.fin}: ${WCODE(R.c)[0]} ${R.tmin}–${R.tmax}°, ${R.p} % lluvia, rachas ${R.r} km/h</b>${htmlAvisosWx(R)}</div>`:(R?.fuera?`<div class="muted" style="font-size:13px">La previsión del tiempo aparece unos 15 días antes.</div>`:"")},500)};
   ids.forEach(id=>{const el=$(id);if(el){el.addEventListener("change",run);el.addEventListener("click",()=>setTimeout(run,50))}});run()}
 const saludoTxt=()=>{const h=new Date().getHours();return h>=6&&h<13?"Buenos días":h>=13&&h<21?"Buenas tardes":"Buenas noches"};
@@ -141,6 +141,7 @@ function broma(e,t,x,col){document.querySelector(".desmayo")?.remove();const d=d
 const unaVez=(k,f)=>f();
 const rajao=()=>unaVez("rajao",()=>broma("🐔","¡Rajao!","Ya te veremos en el almuerzo…","#c62828"));
 const madrugador=()=>unaVez("madru",()=>broma("🐓","¡Madrugador!","¿Has dormido algo?","#e08a00"));
+const gandul=()=>broma("😴","¡Gandul!","Mira que os gusta dormir… 🛌","#5d4037");
 const paliza=()=>unaVez("paliza",()=>broma("🦵","¡Vaya paliza!","Ve avisando a la ambulancia 🚑","#7b1fa2"));
 const nadar=()=>unaVez("nadar",()=>broma("🏊","¿Pedalear o nadar?","Que la previsión dice agua… ☔","#1e6fd9"));
 const desmayao=()=>broma("😵‍💫","¡Desmayao!","¿Sin almuerzo? Tú verás… 🥖");
@@ -169,7 +170,7 @@ function formRapida(){
   <div class="seg" id="segMod">${Object.keys(MOD).map(k=>`<button type="button" data-m="${k}" class="${k===F.mod?"on":""}"><img src="${MOD[k].logo}" alt="">${k}</button>`).join("")}</div>
   <div class="seg" id="segDia" style="grid-template-columns:repeat(3,minmax(0,1fr))"><button type="button" data-d="${fM}" class="on">Mañana</button><button type="button" data-d="${fH}">Hoy</button><button type="button" data-d="otro">Otro día</button></div>
   <input type="date" id="rFec" value="${fM}" hidden>
-  <div class="two"><label>Hora<input type="time" id="rHor" value="08:00"></label><label>Km (aprox.)<input id="rKm" type="number" inputmode="decimal" placeholder="40"></label></div>
+  <div class="two"><label>Hora<input type="time" id="rHor" value="07:00"></label><label>Km (aprox.)<input id="rKm" type="number" inputmode="decimal" placeholder="40"></label></div>
   ${selPunto("rPun","").replace("Punto de salida","Salimos desde")}
   <label>Ruta del club (opcional)<select id="rRuta"><option value="">— A la aventura —</option>${rutas.map(r=>`<option value="${esc(r.id)}">${esc(r.nombre)}${r.km?" · "+esc(r.km)+" km":""}</option>`).join("")}</select></label>
   ${segAlm("rSegAlm",true)}<label id="rAlmL">¿Dónde almorzamos?<select id="rAlm"><option value="">Por decidir</option>${D.bares.filter(b=>b.tipo!=="cerveza").sort(ordBar).map(b=>optBar(b,false)).join("")}</select></label>
@@ -183,7 +184,7 @@ function formRapida(){
   $("rRuta").onchange=()=>{const r=ruta($("rRuta").value);if(!r)return;if(r.km)$("rKm").value=r.km;if(r.modalidad&&MOD[r.modalidad]){F.mod=r.modalidad;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x.dataset.m===F.mod))}};
   wxVivo(()=>{const r=ruta($("rRuta").value);return{fecha:$("rFec").value,hora:$("rHor").value,km:$("rKm").value||r?.km,modalidad:F.mod,gpx_url:r?.gpx_url||null,ruta_id:$("rRuta").value}},["rFec","rHor","rKm","rRuta","segMod","segDia"]);
   bromasForm("rHor","rKm");$("rRuta").addEventListener("change",()=>{if(+$("rKm").value>100)paliza()});
-  $("fRap").onsubmit=async e=>{e.preventDefault();$("rOk").disabled=true;$("rErr").textContent="";
+  $("fRap").onsubmit=async e=>{e.preventDefault();if($("rHor").value>"07:00"&&!$("rHor").dataset.gandul)gandul();$("rOk").disabled=true;$("rErr").textContent="";
     const r=ruta($("rRuta").value);
     const row={modalidad:F.mod,ruta_id:r?.id||null,titulo:r?r.nombre:"Salida de "+me.nombre,fecha:$("rFec").value,hora:$("rHor").value,punto:valPunto("rPun"),km:$("rKm").value||r?.km||null,desnivel:r?.desnivel||null,gpx_url:r?.gpx_url||null,enlace:r?.enlace||null,almuerzo_id:F.alm?($("rAlm").value||null):null,almuerzo_txt:F.alm?null:SINALM,notas:$("rNot").value.trim()||null};
     try{const [n]=await guardaSalida(null,{...row,autor:me.nombre});await ins("asistencias",{id:n.id+":"+me.device,salida_id:n.id,nombre:me.nombre,estado:"voy"});avisar("nueva",n.id);
@@ -437,7 +438,7 @@ function formSalida(s){
   <div class="seg" id="segMod">${Object.keys(MOD).map(k=>`<button type="button" data-m="${k}" class="${k===F.mod?"on":""}"><img src="${MOD[k].logo}" alt="">${k}</button>`).join("")}</div>
   <label>Ruta del club (opcional)<select id="sRuta"><option value="">— Ninguna / ruta nueva —</option>${rutas.map(r=>`<option value="${esc(r.id)}" ${s?.ruta_id===r.id?"selected":""}>${esc(r.nombre)}</option>`).join("")}</select></label>
   <label>Nombre de la salida<input id="sTit" required maxlength="80" value="${esc(s?.titulo||"")}" placeholder="La O, Pistas del Mijares…"></label>
-  <div class="two"><label>Día<input type="date" id="sFec" required value="${esc(s?.fecha||hoyISO())}"></label><label>Hora<input type="time" id="sHor" value="${esc(s?.hora||"08:00")}"></label></div>
+  <div class="two"><label>Día<input type="date" id="sFec" required value="${esc(s?.fecha||hoyISO())}"></label><label>Hora<input type="time" id="sHor" value="${esc(s?.hora||"07:00")}"></label></div>
   ${selPunto("sPun",s?.punto)}
   <div class="two"><label>Km<input id="sKm" type="number" inputmode="decimal" value="${esc(s?.km||"")}"></label><label>Desnivel (m)<input id="sDes" type="number" inputmode="numeric" value="${esc(s?.desnivel||"")}"></label></div>
   <div class="two"><label>Nivel<select id="sNiv">${["","Suave","Medio","Duro"].map(n=>`<option ${s?.nivel===n?"selected":""}>${n}</option>`).join("")}</select></label><label>Ritmo<input id="sRit" maxlength="40" value="${esc(s?.ritmo||"")}" placeholder="25 km/h, tranquilo…"></label></div>
@@ -461,7 +462,7 @@ function formSalida(s){
   $("segAlm").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.alm=b.dataset.al==="1";if(!F.alm)desmayao();[...$("segAlm").children].forEach(x=>x.classList.toggle("on",x===b));$("almBox").hidden=!F.alm};
   wxVivo(()=>({fecha:$("sFec").value,hora:$("sHor").value,km:$("sKm").value,modalidad:F.mod,gpx_url:F.gpx,ruta_id:$("sRuta").value,almuerzo_id:F.alm?$("sAlm").value:null}),["sFec","sHor","sKm","sRuta","sGpx","segMod"]);
   bromasForm("sHor","sKm");$("sRuta").addEventListener("change",()=>{if(+$("sKm").value>100)paliza()});
-  $("fSal").onsubmit=async e=>{e.preventDefault();$("sOk").disabled=true;$("sErr").textContent="";
+  $("fSal").onsubmit=async e=>{e.preventDefault();if(!F.id&&$("sHor").value>"07:00"&&!$("sHor").dataset.gandul)gandul();$("sOk").disabled=true;$("sErr").textContent="";
     const row={modalidad:F.mod,ruta_id:$("sRuta").value||null,titulo:$("sTit").value.trim(),fecha:$("sFec").value,hora:$("sHor").value,punto:valPunto("sPun"),km:$("sKm").value||null,desnivel:$("sDes").value||null,nivel:$("sNiv").value||null,ritmo:$("sRit").value.trim()||null,gpx_url:F.gpx,enlace:safeUrl($("sEnl").value.trim())||null,almuerzo_id:F.alm?($("sAlm").value||null):null,almuerzo_txt:F.alm?(sinAlm(F.id&&D.salidas.find(x=>x.id===F.id))?null:(D.salidas.find(x=>x.id===F.id)?.almuerzo_txt||null)):SINALM,cerveza_id:$("sCer").value||null,livetrack:safeUrl($("sLiv").value.trim())||null,plazas:$("sPlz").value||null,notas:$("sNot").value.trim()||null};
     if(F.lat){row.lat=F.lat;row.lon=F.lon}
     try{let sid;
