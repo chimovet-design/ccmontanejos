@@ -108,7 +108,26 @@ function route(){
   if(mapa){mapa.remove();mapa=null}
   const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev}[v]||vSalidas;
   $("view").innerHTML="";fn(id);window.scrollTo(0,0);
+  const cur=v+(id?"-"+id:"");if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
+  $("bAtras").hidden=PESTANAS.includes(v)&&!id;
 }
+/* ---------- volver atrás ---------- */
+const PESTANAS=["salidas","bares","mapa","fotos","club"],PILA=[];
+const PADRE={salida:"salidas",bar:"bares",lista:"bares",rutas:"club",fijas:"club",marchas:"club",pedidos:"club",pedido:"pedidos",socios:"club",avisosapp:"ajustes",dev:"ajustes",ajustes:"salidas"};
+function atras(){if(PILA.length>1)history.back();else{const v=(location.hash||"#salidas").slice(1).split(/-(.+)/)[0];location.replace("#"+(PADRE[v]||"salidas"))}}
+$("bAtras").onclick=atras;
+// deslizar desde el borde izquierdo
+let tx=null,ty=0;
+document.addEventListener("touchstart",e=>{const t=e.touches[0];tx=(t.clientX<28&&!$("bAtras").hidden&&!$("sheet").classList.contains("on"))?t.clientX:null;ty=t.clientY},{passive:true});
+document.addEventListener("touchend",e=>{if(tx===null)return;const t=e.changedTouches[0];if(t.clientX-tx>70&&Math.abs(t.clientY-ty)<60)atras();tx=null},{passive:true});
+// botón atrás del móvil: primero cierra la ventana o la foto abierta
+let modalAbierto=false;
+const verModal=()=>{const on=$("sheet").classList.contains("on")||$("lb").classList.contains("on");
+  if(on&&!modalAbierto){modalAbierto=true;history.pushState({modal:1},"",location.href)}
+  else if(!on&&modalAbierto){modalAbierto=false;if(history.state&&history.state.modal)history.back()}};
+new MutationObserver(verModal).observe($("sheet"),{attributes:true,attributeFilter:["class"]});
+new MutationObserver(verModal).observe($("lb"),{attributes:true,attributeFilter:["class"]});
+window.addEventListener("popstate",()=>{if(modalAbierto){modalAbierto=false;$("sheet").classList.remove("on");$("lb").classList.remove("on")}});
 window.addEventListener("hashchange",route);
 
 /* ---------- vistas: salidas ---------- */
