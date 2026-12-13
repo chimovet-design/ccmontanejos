@@ -78,6 +78,111 @@ async function tiempo(s){
   return{t:Math.round(j.hourly.temperature_2m[i]),p:j.hourly.precipitation_probability[i],v:Math.round(j.hourly.wind_speed_10m[i])};
 }
 
+/* ---------- previsión completa y avisos de peligro (Open-Meteo, sin clave) ---------- */
+const MX={};
+const VEL={Carretera:24,"Montaña":13,"e-MTB":17};
+const WCODE=c=>c>=95?["⛈","Tormenta"]:c>=80?["🌦","Chubascos"]:c>=71&&c<=77?["🌨","Nieve"]:c>=61?["🌧","Lluvia"]:c>=51?["🌦","Llovizna"]:c===45||c===48?["🌫","Niebla"]:c>=2?["⛅","Nubes"]:c===1?["🌤","Poco nuboso"]:["☀️","Despejado"];
+const RUMBO=d=>["N","NE","E","SE","S","SO","O","NO"][Math.round(((d%360)+360)%360/45)%8];
+async function puntosRuta(s){const url=s.gpx_url||ruta(s.ruta_id)?.gpx_url;const g=url?await gpx(url):null;
+  if(g&&g.pts.length>2){const p=g.pts,a=p[0];let lejos=p[0],dm=0;for(const q of p){const d=dist(a,q);if(d>dm){dm=d;lejos=q}}
+    const alto=p.reduce((x,q)=>q[2]>x[2]?q:x,p[0]);return [a,lejos,alto].map(q=>[+q[0].toFixed(3),+q[1].toFixed(3)])}
+  return [[+(s.lat||MONTANEJOS[0]).toFixed(3),+(s.lon||MONTANEJOS[1]).toFixed(3)]]}
+async function meteo(s){
+  if(!s.fecha)return null;const dias=(new Date(s.fecha+"T12:00")-new Date())/864e5;if(dias>15.5||dias<-1)return{fuera:true};
+  const pts=await puntosRuta(s);const k=pts.map(p=>p.join(",")).join(";");
+  if(!MX[k])MX[k]=fetch("https://api.open-meteo.com/v1/forecast?latitude="+pts.map(p=>p[0]).join(",")+"&longitude="+pts.map(p=>p[1]).join(",")+"&hourly=temperature_2m,apparent_temperature,precipitation_probability,precipitation,wind_speed_10m,wind_gusts_10m,wind_direction_10m,weather_code,uv_index&daily=sunrise,sunset&timezone=Europe%2FMadrid&forecast_days=16").then(r=>r.json()).then(j=>Array.isArray(j)?j:[j]).catch(()=>null);
+  const js=await MX[k];if(!js||!js[0]?.hourly)return null;
+  const h0=+(s.hora||"08:00").slice(0,2);const dur=Math.min(8,Math.max(2,Math.ceil(s.km?(+s.km/(VEL[s.modalidad]||18))+(s.almuerzo_id?1:0.5):4)));
+  const horas=[];for(let h=h0;h<=Math.min(23,h0+dur);h++)horas.push(s.fecha+"T"+String(h).padStart(2,"0")+":00");
+  const filas=horas.map(t=>{const v=js.map(j=>{const i=j.hourly.time.indexOf(t);if(i<0)return null;const H=j.hourly;return{t:H.temperature_2m[i],st:H.apparent_temperature[i],p:H.precipitation_probability[i]??0,mm:H.precipitation[i]??0,v:H.wind_speed_10m[i],r:H.wind_gusts_10m[i],d:H.wind_direction_10m[i],c:H.weather_code[i],uv:H.uv_index?.[i]??0}}).filter(Boolean);
+    if(!v.length)return null;return{h:t.slice(11,16),t:Math.max(...v.map(x=>x.t)),tmin:Math.min(...v.map(x=>x.t)),st:Math.min(...v.map(x=>x.st)),p:Math.max(...v.map(x=>x.p)),mm:Math.max(...v.map(x=>x.mm)),v:Math.max(...v.map(x=>x.v)),r:Math.max(...v.map(x=>x.r)),d:v[0].d,c:Math.max(...v.map(x=>x.c)),uv:Math.max(...v.map(x=>x.uv))}}).filter(Boolean);
+  if(!filas.length)return null;
+  const di=js[0].daily?.time?.indexOf(s.fecha),ocaso=di>=0?js[0].daily.sunset[di].slice(11,16):null;
+  const R={filas,pts:pts.length,fin:String(Math.min(23,h0+dur)).padStart(2,"0")+":00",ocaso,
+    tmax:Math.round(Math.max(...filas.map(f=>f.t))),tmin:Math.round(Math.min(...filas.map(f=>f.tmin))),st:Math.round(Math.min(...filas.map(f=>f.st))),
+    p:Math.max(...filas.map(f=>f.p)),mm:+filas.reduce((n,f)=>n+f.mm,0).toFixed(1),v:Math.round(Math.max(...filas.map(f=>f.v))),r:Math.round(Math.max(...filas.map(f=>f.r))),uv:Math.round(Math.max(...filas.map(f=>f.uv))),c:Math.max(...filas.map(f=>f.c))};
+  const A=[],ad=(n,ic,t,x)=>A.push({n,ic,t,x});
+  const hTorm=filas.find(f=>f.c>=95);if(hTorm)ad(3,"⛈","Riesgo de tormenta","Prevista hacia las "+hTorm.h+". Con tormenta, mejor no salir o acortar.");
+  if(R.r>=60)ad(3,"💨","Rachas muy fuertes: "+R.r+" km/h","Peligro de caída y de ramas en pistas. Valorad aplazar.");else if(R.r>=45)ad(2,"💨","Rachas fuertes: "+R.r+" km/h","Cuidado en bajadas, puentes y zonas abiertas.");else if(R.v>=25)ad(1,"🌬","Viento de "+R.v+" km/h","Del "+RUMBO(filas[0].d)+". Organizad relevos.");
+  if(R.p>=70||R.mm>=3)ad(R.mm>=8?3:2,"🌧","Lluvia probable ("+R.p+" %, "+R.mm+" mm)","Firme resbaladizo. Chubasquero y luces.");else if(R.p>=40)ad(1,"🌦","Puede llover ("+R.p+" %)","Lleva chubasquero.");
+  if(R.tmin<=1)ad(3,"🧊","Posible hielo: "+R.tmin+" °C","Cuidado en sombras, puentes y curvas a primera hora.");else if(R.st<=5)ad(1,"🥶","Frío: sensación de "+R.st+" °C","Guantes largos, cubrezapatillas y cortavientos.");
+  if(R.tmax>=34)ad(3,"🥵","Calor extremo: "+R.tmax+" °C","Salid muy temprano y llevad agua de sobra.");else if(R.tmax>=29)ad(2,"☀️","Calor: "+R.tmax+" °C","Agua extra y crema solar.");
+  if(filas.some(f=>f.c===45||f.c===48))ad(2,"🌫","Niebla","Luces delanteras y traseras encendidas.");
+  if(R.uv>=7&&R.tmax>=20)ad(1,"🧴","UV alto ("+R.uv+")","Crema solar.");
+  if(ocaso&&R.fin>ocaso)ad(2,"🌙","Volveréis de noche","Anochece a las "+ocaso+". Luces obligatorias.");
+  R.avisos=A.sort((a,b)=>b.n-a.n);R.nivel=A.length?A[0].n:0;return R;
+}
+let wxT=null;
+function wxVivo(get,ids){const run=()=>{clearTimeout(wxT);wxT=setTimeout(async()=>{const e=$("wxForm");if(!e)return;const o=get();if(!o.fecha)return;e.innerHTML=`<div class="muted" style="font-size:13px">Mirando el tiempo…</div>`;const R=await meteo(o);if(!$("wxForm"))return;e.innerHTML=R&&!R.fuera?`<div class="wxbox"><b style="font-size:13px">Tiempo previsto ${esc(o.hora||"")}–${R.fin}: ${WCODE(R.c)[0]} ${R.tmin}–${R.tmax}°, ${R.p} % lluvia, rachas ${R.r} km/h</b>${htmlAvisosWx(R)}</div>`:(R?.fuera?`<div class="muted" style="font-size:13px">La previsión del tiempo aparece unos 15 días antes.</div>`:"")},500)};
+  ids.forEach(id=>{const el=$(id);if(el){el.addEventListener("change",run);el.addEventListener("click",()=>setTimeout(run,50))}});run()}
+const COLN=["#2e7d32","#1e6fd9","#e08a00","#c62828"];
+function htmlAvisosWx(R,corto){if(!R)return "";if(R.fuera)return `<div class="muted">La previsión aparece unos 15 días antes.</div>`;
+  if(!R.avisos.length)return `<div class="wxok">✅ Sin avisos de tiempo para esa salida.</div>`;
+  return R.avisos.slice(0,corto?2:9).map(a=>`<div class="wxav n${a.n}"><span>${a.ic}</span><div><b>${esc(a.t)}</b>${corto?"":`<small>${esc(a.x)}</small>`}</div></div>`).join("")}
+function htmlMeteo(R,s){if(!R)return `<div class="muted">No se ha podido cargar la previsión.</div>`;if(R.fuera)return htmlAvisosWx(R);
+  const ic=WCODE(R.c);
+  return `<div class="row sp" style="align-items:center"><h3 style="margin:0">El tiempo en la ruta</h3><span class="muted" style="font-size:12px">${esc(s.hora||"08:00")}–${R.fin}${R.pts>1?" · "+R.pts+" puntos de la ruta":""}</span></div>
+  <div class="wxres"><div><span>${ic[0]}</span><b>${R.tmin}–${R.tmax}°</b><small>sensación ${R.st}°</small></div><div><span>💧</span><b>${R.p} %</b><small>${R.mm} mm</small></div><div><span>💨</span><b>${R.v} km/h</b><small>rachas ${R.r}</small></div></div>
+  ${htmlAvisosWx(R)}
+  <div class="wxh">${R.filas.map(f=>`<div><small>${f.h}</small><span>${WCODE(f.c)[0]}</span><b>${Math.round(f.t)}°</b><small style="color:${f.p>=40?"#1e6fd9":"inherit"}">${f.p}%</small><small style="color:${f.r>=45?"#c62828":"inherit"}"><i style="display:inline-block;transform:rotate(${(f.d+180)%360}deg)">↑</i>${Math.round(f.r)}</small></div>`).join("")}</div>
+  ${R.ocaso?`<div class="muted" style="font-size:12px;margin-top:6px">Anochece a las ${R.ocaso}. Datos de Open-Meteo; es una previsión, revisadla el día antes.</div>`:""}`}
+
+/* ---------- salida rápida: ¿Quién sale mañana? ---------- */
+function formRapida(){
+  const man=new Date();man.setDate(man.getDate()+1);const fM=isoOf(man),fH=hoyISO();
+  F={mod:"Carretera",gpx:null,id:null,dia:fM};
+  const rutas=D.rutas.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  $("pane").innerHTML=`<h2>¿Quién sale mañana?</h2><form class="f" id="fRap">
+  <div class="seg" id="segMod">${Object.keys(MOD).map(k=>`<button type="button" data-m="${k}" class="${k===F.mod?"on":""}"><img src="${MOD[k].logo}" alt="">${k}</button>`).join("")}</div>
+  <div class="seg" id="segDia" style="grid-template-columns:repeat(3,minmax(0,1fr))"><button type="button" data-d="${fM}" class="on">Mañana</button><button type="button" data-d="${fH}">Hoy</button><button type="button" data-d="otro">Otro día</button></div>
+  <input type="date" id="rFec" value="${fM}" hidden>
+  <div class="two"><label>Hora<input type="time" id="rHor" value="08:00"></label><label>Km (aprox.)<input id="rKm" type="number" inputmode="decimal" placeholder="40"></label></div>
+  <label>Salimos desde<input id="rPun" maxlength="100" value="Pl. España, Montanejos"></label>
+  <label>Ruta del club (opcional)<select id="rRuta"><option value="">— A la aventura —</option>${rutas.map(r=>`<option value="${esc(r.id)}">${esc(r.nombre)}${r.km?" · "+esc(r.km)+" km":""}</option>`).join("")}</select></label>
+  <label>Algo más (opcional)<input id="rNot" maxlength="140" placeholder="Ritmo tranquilo, almuerzo en Cirat…"></label>
+  <div id="wxForm"></div>
+  <div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="rOk">Publicar y avisar</button></div><p class="err" id="rErr"></p></form>`;
+  $("sheet").classList.add("on");
+  $("segMod").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.mod=b.dataset.m;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x===b))};
+  $("segDia").onclick=e=>{const b=e.target.closest("button");if(!b)return;[...$("segDia").children].forEach(x=>x.classList.toggle("on",x===b));if(b.dataset.d==="otro"){$("rFec").hidden=false;$("rFec").focus()}else{$("rFec").hidden=true;$("rFec").value=b.dataset.d;$("rFec").dispatchEvent(new Event("change"))}};
+  $("rRuta").onchange=()=>{const r=ruta($("rRuta").value);if(!r)return;if(r.km)$("rKm").value=r.km;if(r.modalidad&&MOD[r.modalidad]){F.mod=r.modalidad;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x.dataset.m===F.mod))}};
+  wxVivo(()=>{const r=ruta($("rRuta").value);return{fecha:$("rFec").value,hora:$("rHor").value,km:$("rKm").value||r?.km,modalidad:F.mod,gpx_url:r?.gpx_url||null,ruta_id:$("rRuta").value}},["rFec","rHor","rKm","rRuta","segMod","segDia"]);
+  $("fRap").onsubmit=async e=>{e.preventDefault();$("rOk").disabled=true;$("rErr").textContent="";
+    const r=ruta($("rRuta").value);
+    const row={modalidad:F.mod,ruta_id:r?.id||null,titulo:r?r.nombre:"Salida de "+me.nombre,fecha:$("rFec").value,hora:$("rHor").value,punto:$("rPun").value.trim(),km:$("rKm").value||r?.km||null,desnivel:r?.desnivel||null,gpx_url:r?.gpx_url||null,enlace:r?.enlace||null,almuerzo_id:r?.almuerzo_id||null,notas:$("rNot").value.trim()||null};
+    try{const [n]=await ins("salidas",{...row,autor:me.nombre});await ins("asistencias",{id:n.id+":"+me.device,salida_id:n.id,nombre:me.nombre,estado:"voy"});avisar("nueva",n.id);
+      cerrar();await recargar("salidas","asistencias");location.hash="#salida-"+n.id;toast("Publicada. Se ha avisado al club.")}catch(err){$("rErr").textContent="No se pudo publicar: "+err.message}$("rOk").disabled=false};
+}
+
+/* ---------- emergencia ---------- */
+function posicion(){return new Promise((ok,ko)=>{if(!navigator.geolocation)return ko(new Error("Este móvil no da la ubicación."));navigator.geolocation.getCurrentPosition(p=>ok([+p.coords.latitude.toFixed(6),+p.coords.longitude.toFixed(6),Math.round(p.coords.accuracy)]),e=>ko(new Error(e.code===1?"No has dado permiso de ubicación a la app.":"No se ha podido saber dónde estás. Prueba al aire libre.")),{enableHighAccuracy:true,timeout:15000,maximumAge:60000})})}
+function vSOS(){
+  $("pane").innerHTML=`<h2 style="color:#b3261e">Emergencia</h2>
+  <a class="sosbig" href="tel:112">📞 Llamar al 112</a>
+  <button class="btn" id="sosUb" style="width:100%;min-height:52px;font-size:16px">📍 Enviar mi ubicación por WhatsApp</button>
+  <div id="sosPos" class="muted" style="margin:10px 0;font-size:14px"></div>
+  <div class="card" style="background:#fff8f6;font-size:13.5px"><b>Si hay un accidente</b><ol style="padding-left:18px;margin:6px 0 0"><li>Protege la zona y a ti mismo. No muevas al herido si no hay peligro.</li><li>Llama al 112 y di dónde estáis: pueblo, pista o carretera y las coordenadas de aquí.</li><li>No le quites el casco.</li><li>Abrígalo y quédate con él hasta que llegue la ayuda.</li></ol></div>
+  <p class="muted" style="font-size:12px">La app no sustituye al 112. Sin cobertura ni batería no puede enviar nada; si tu compañía no tiene cobertura, llama igualmente: el 112 puede entrar por la red de otra compañía si hay alguna.</p>
+  <button type="button" class="btn" data-close style="width:100%">Cerrar</button>`;
+  $("sheet").classList.add("on");
+  const ver=async()=>{const e=$("sosPos");e.textContent="Buscando tu ubicación…";try{const[la,lo,ac]=await posicion();e.innerHTML=`Estás en <b>${la}, ${lo}</b> (±${ac} m). Díselo al 112 si te lo piden.`;return[la,lo]}catch(err){e.textContent=err.message;return null}};
+  ver();
+  $("sosUb").onclick=async()=>{const p=await ver();if(!p)return;const txt=`🆘 ${me.nombre||"Un socio"} del Club Ciclista Montanejos necesita ayuda. Ubicación: https://maps.google.com/maps?q=${p[0]},${p[1]}`;
+    if(navigator.share){try{await navigator.share({text:txt});return}catch(_){}}location.href="https://wa.me/?text="+encodeURIComponent(txt)};
+}
+
+/* ---------- marcar un punto donde estoy ---------- */
+function marcarAqui(){
+  $("pane").innerHTML=`<h2>Marcar donde estoy</h2><p class="muted" style="margin-top:0">Se guarda en el mapa del club en el sitio exacto donde estás ahora.</p>
+  <div class="aqui">
+   <button data-aqui="fuente"><span>💧</span>Fuente</button>
+   ${Object.entries(ZONAS).map(([k,v])=>`<button data-aqui="${k}"><span>${{batida:"🦌",obras:"🚧",cortada:"⛔",perros:"🐕",gravilla:"⚠️",otro:"❗"}[k]||"⚠️"}</span>${esc(v)}</button>`).join("")}
+  </div><p class="err" id="aqErr"></p><button type="button" class="btn" data-close style="width:100%">Cancelar</button>`;
+  $("sheet").classList.add("on");
+  $("pane").querySelectorAll("[data-aqui]").forEach(b=>b.onclick=async()=>{const t=b.dataset.aqui;$("aqErr").textContent="Buscando tu ubicación…";
+    try{const[la,lo]=await posicion();$("aqErr").textContent="";if(t==="fuente")formFuente([la,lo]);else{formZona([la,lo]);$("zT").value=t}}catch(err){$("aqErr").textContent=err.message}});
+}
+
 /* ---------- GPX ---------- */
 const GPX={};
 async function gpx(url){
@@ -144,9 +249,10 @@ function vSalidas(){
   if(next){const b=bar(next.almuerzo_id),c=bar(next.cerveza_id),va=asis(next.id).filter(a=>a.estado==="voy").length,m=MOD[next.modalidad]||MOD.Carretera;
     h+=`<div class="lbl">Próxima salida</div><div class="hero" data-go="#salida-${esc(next.id)}"><div class="hd" style="background:${m.c}">${badge(next.modalidad)}<div class="grow"><div style="font-size:12px;opacity:.9">${esc(next.modalidad)} · ${esc(fDia(next.fecha))} · ${esc(next.hora||"")}</div><div style="font-size:21px;font-weight:700">${esc(next.titulo)}</div></div></div>
     <div class="stats"><div><b>${next.km?esc(next.km)+" km":"—"}</b><span>distancia</span></div><div><b>${next.desnivel?esc(next.desnivel)+" m":"—"}</b><span>desnivel</span></div><div><b id="wxN">…</b><span id="wxN2">tiempo</span></div></div>
-    <div style="padding:0 16px 14px;font-size:14px">${b?`Almuerzo en <b>${esc(b.nombre)}</b>, ${esc(b.pueblo||"")}`:next.almuerzo_txt?`Almuerzo: ${esc(next.almuerzo_txt)}`:"Almuerzo por decidir"}${c?`<br>Cerveza en <b>${esc(c.nombre)}</b>`:""}${!next.gpx_url&&!next.enlace&&!next.ruta_id?`<br><span class="av">A la aventura</span>`:""}<br><span class="muted">${va} van</span></div></div>`;
-    tiempo(next).then(w=>{if(w&&$("wxN")){$("wxN").textContent=w.t+" °C";$("wxN2").textContent=w.p+" % lluvia"}else if($("wxN")){$("wxN").textContent="—"}});
+    <div style="padding:0 16px 14px;font-size:14px">${b?`Almuerzo en <b>${esc(b.nombre)}</b>, ${esc(b.pueblo||"")}`:next.almuerzo_txt?`Almuerzo: ${esc(next.almuerzo_txt)}`:"Almuerzo por decidir"}${c?`<br>Cerveza en <b>${esc(c.nombre)}</b>`:""}${!next.gpx_url&&!next.enlace&&!next.ruta_id?`<br><span class="av">A la aventura</span>`:""}<br><span class="muted">${va} van</span><div id="wxHero" style="margin-top:8px"></div></div></div>`;
+    meteo(next).then(R=>{if(!$("wxN"))return;if(R&&!R.fuera){$("wxN").textContent=WCODE(R.c)[0]+" "+R.tmax+" °C";$("wxN2").textContent=R.p+"% · rachas "+R.r;if(R.avisos.length&&$("wxHero"))$("wxHero").innerHTML=htmlAvisosWx(R,true)}else $("wxN").textContent="—"});
   }
+  h+=`<button class="rapida" data-act="rapida"><span class="ri">🚴</span><span><b>¿Quién sale mañana?</b><small>Publica una salida en 20 segundos y avisa al club</small></span><span>›</span></button>`;
   const TODAS={c:"#1a1d1a"};
   h+=`<div class="mods" role="toolbar" aria-label="Filtrar por modalidad">${["Todas",...Object.keys(MOD)].map(m=>{const x=m==="Todas"?TODAS:MOD[m],n=m==="Todas"?proximas().length:proximas().filter(s=>s.modalidad===m).length;return `<button class="mod ${m===filtroMod?"on":""}" data-mod="${m}" style="--c:${x.c}"><span class="mi">${m==="Todas"?`<span class="trio">${Object.values(MOD).map(y=>`<img src="${y.logo}" alt="">`).join("")}</span>`:`<img src="${x.logo}" alt="">`}</span><span class="mn">${m}</span>${n?`<span class="mc">${n}</span>`:""}</button>`}).join("")}</div><div class="lbl">Calendario</div>`;
   const rest=pr.filter(s=>s!==next);
@@ -169,7 +275,7 @@ function vSalida(id){
   let h=`<div class="hero" style="cursor:default"><div class="hd" style="background:${m.c}">${badge(s.modalidad,58)}<div class="grow"><div style="font-size:12px;opacity:.9">${esc(s.modalidad)}${r?" · Ruta del club":""}${s.fija_id?" · Salida fija":""}</div><div style="font-size:24px;font-weight:700;line-height:1.1">${esc(s.titulo)}</div><div style="font-size:13px">${esc(fDia(s.fecha))} · ${esc(s.hora||"")} · ${esc(s.punto||"")}</div></div></div>
   ${s.estado==="cancelada"?`<div class="aviso" style="margin:12px">Salida cancelada</div>`:""}
   <div class="stats"><div><b>${s.km?esc(s.km)+" km":"—"}</b><span>distancia</span></div><div><b>${s.desnivel?esc(s.desnivel)+" m":"—"}</b><span>desnivel</span></div><div><b>${esc(s.nivel||"—")}</b><span>${s.ritmo?esc(s.ritmo):"nivel"}</span></div></div></div>`;
-  h+=`<div class="card"><div class="wx" id="wx"><div class="muted">Cargando el tiempo…</div></div></div>`;
+  h+=`<div class="card"><div id="wx"><div class="muted">Cargando la previsión…</div></div></div>`;
   if(s.gpx_url||s.lat)h+=`<div class="card" style="padding:8px"><div class="map" id="mapS"></div><canvas class="prof" id="prof"></canvas></div>`;
   else if(!s.enlace)h+=`<div class="card"><span class="av">A la aventura</span><div class="muted">Sin ruta fijada. Se puede añadir el GPX después de la salida.</div></div>`;
   const links=[];if(s.gpx_url)links.push(`<a class="btn sm" href="${esc(safeUrl(s.gpx_url))}" download>Descargar GPX</a>`);if(safeUrl(s.enlace))links.push(`<a class="btn sm" href="${esc(s.enlace)}" target="_blank" rel="noopener">${/strava/.test(s.enlace)?"Abrir en Strava":"Ver ruta"}</a>`);if(safeUrl(s.livetrack))links.push(`<a class="btn sm d" href="${esc(s.livetrack)}" target="_blank" rel="noopener">Seguimiento en vivo</a>`);
@@ -193,7 +299,7 @@ function vSalida(id){
   h+=`<div class="btns"><button class="btn" data-act="ics">Añadir al calendario</button><button class="btn" data-act="wa">Compartir por WhatsApp</button></div>`;
   if(puedo(s))h+=`<div class="btns" style="margin-top:8px"><button class="btn" data-act="editar">Editar</button>${s.estado!=="cancelada"?`<button class="btn r" data-act="cancelar">Cancelar salida</button>`:`<button class="btn" data-act="reactivar">Reactivar</button>`}<button class="btn r" data-act="borrar">Borrar</button></div>`;
   $("view").innerHTML=h;$("view").dataset.sid=s.id;
-  tiempo(s).then(w=>{const e=$("wx");if(!e)return;e.innerHTML=w?`<div><b>${w.t} °C</b>a las ${esc(s.hora||"8:00")}</div><div><b>${w.p} %</b>lluvia</div><div><b>${w.v} km/h</b>viento</div>`:`<div class="muted">La previsión aparece unos 15 días antes de la salida.</div>`});
+  meteo(s).then(R=>{const e=$("wx");if(e)e.innerHTML=htmlMeteo(R,s)});
   if(s.gpx_url||s.lat){mapa=nuevoMapa($("mapS"),[s.lat||MONTANEJOS[0],s.lon||MONTANEJOS[1]],12);
     if(s.gpx_url)gpx(s.gpx_url).then(g=>{if(!g||!g.pts.length||!mapa)return;const ln=L.polyline(g.pts.map(p=>[p[0],p[1]]),{color:m.c,weight:4}).addTo(mapa);mapa.fitBounds(ln.getBounds(),{padding:[16,16]});L.marker(g.pts[0].slice(0,2),{icon:pin("#161a14","Salida")}).addTo(mapa);perfil($("prof"),g.pts)});
     [b,c].filter(x=>x&&x.lat).forEach(x=>L.marker([x.lat,x.lon],{icon:pin(x.tipo==="cerveza"?"#e8a317":m.c,x.tipo==="cerveza"?"Cerveza":"Almuerzo")}).addTo(mapa));
@@ -226,13 +332,14 @@ function formSalida(s){
   <div class="two"><label>Plazas máx. (opcional)<input id="sPlz" type="number" inputmode="numeric" value="${esc(s?.plazas||"")}"></label><span></span></div>
   <label>Notas<textarea id="sNot" maxlength="1000">${esc(s?.notas||"")}</textarea></label>
   ${s?"":`<label>Votación (opcional): pregunta y opciones separadas por comas<input id="sVotQ" maxlength="100" placeholder="¿Dónde almorzamos?"><input id="sVotO" maxlength="200" placeholder="Bar Traga, Bar La Puebla"></label>`}
-  <p class="err" id="sErr"></p><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="sOk">${s?"Guardar":"Publicar y avisar"}</button></div></form>`;
+  <div id="wxForm"></div><p class="err" id="sErr"></p><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="sOk">${s?"Guardar":"Publicar y avisar"}</button></div></form>`;
   $("sheet").classList.add("on");
   $("segMod").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.mod=b.dataset.m;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x===b))};
   $("sRuta").onchange=()=>{const r=ruta($("sRuta").value);if(!r)return;$("sTit").value=r.nombre;if(r.km)$("sKm").value=r.km;if(r.desnivel)$("sDes").value=r.desnivel;if(r.almuerzo_id)$("sAlm").value=r.almuerzo_id;if(r.enlace)$("sEnl").value=r.enlace;if(r.gpx_url){F.gpx=r.gpx_url;$("gpxInfo").textContent="GPX de la ruta del club."}if(r.modalidad&&MOD[r.modalidad]){F.mod=r.modalidad;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x.dataset.m===F.mod))}};
   $("sGpx").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("gpxInfo").textContent="Subiendo GPX…";try{F.gpx=await subir("gpx",f,"gpx","application/gpx+xml");const g=await gpx(F.gpx);if(g){if(!$("sKm").value)$("sKm").value=g.km.toFixed(0);if(!$("sDes").value)$("sDes").value=g.up;F.lat=g.pts[0]?.[0];F.lon=g.pts[0]?.[1]}$("gpxInfo").textContent=g?`GPX cargado: ${g.km.toFixed(1)} km y ${g.up} m de desnivel.`:"GPX subido."}catch(err){$("gpxInfo").textContent=err.message}};
   $("bRec").onclick=async()=>{const g=F.gpx?await gpx(F.gpx):null;const list=recomendar(F.mod,g);$("recs").innerHTML=list.length?list.map(x=>`<button type="button" class="btn sm" style="width:100%;margin-bottom:6px;justify-content:space-between;display:flex;align-items:center" data-rec="${esc(x.b.id)}"><span>${esc(x.b.nombre)} · ${esc(x.b.pueblo||"")}</span><b>${x.n?fmtN(x.n)+"★":"nuevo"}${x.cerca?" · en ruta":""}</b></button>`).join(""):`<div class="muted">No hay bares todavía.</div>`};
   $("recs").onclick=e=>{const b=e.target.closest("[data-rec]");if(b){$("sAlm").value=b.dataset.rec;$("recs").innerHTML=""}};
+  wxVivo(()=>({fecha:$("sFec").value,hora:$("sHor").value,km:$("sKm").value,modalidad:F.mod,gpx_url:F.gpx,ruta_id:$("sRuta").value,almuerzo_id:$("sAlm").value}),["sFec","sHor","sKm","sRuta","sGpx","segMod"]);
   $("fSal").onsubmit=async e=>{e.preventDefault();$("sOk").disabled=true;$("sErr").textContent="";
     const row={modalidad:F.mod,ruta_id:$("sRuta").value||null,titulo:$("sTit").value.trim(),fecha:$("sFec").value,hora:$("sHor").value,punto:$("sPun").value.trim(),km:$("sKm").value||null,desnivel:$("sDes").value||null,nivel:$("sNiv").value||null,ritmo:$("sRit").value.trim()||null,gpx_url:F.gpx,enlace:safeUrl($("sEnl").value.trim())||null,almuerzo_id:$("sAlm").value||null,cerveza_id:$("sCer").value||null,livetrack:safeUrl($("sLiv").value.trim())||null,plazas:$("sPlz").value||null,notas:$("sNot").value.trim()||null};
     if(F.lat){row.lat=F.lat;row.lon=F.lon}
@@ -393,7 +500,7 @@ function formBar(b,ll){
 /* ---------- mapa general ---------- */
 let modoMapa=null;
 function vMapa(){
-  $("view").innerHTML=`<div class="chips" style="margin-bottom:8px"><button class="chip" data-mm="zona">+ Aviso de zona</button><button class="chip" data-mm="fuente">+ Fuente</button><button class="chip" data-mm="bar">+ Bar</button></div><div class="muted" id="mmTxt" style="margin-bottom:6px">Almuerzos en verde, cerveza en amarillo, fuentes en azul y avisos en rojo.</div><div class="mapbig" id="mapG"></div>`;
+  $("view").innerHTML=`<button class="btn p" data-act="aqui" style="width:100%;min-height:48px;margin-bottom:8px">📍 Marcar donde estoy (fuente, peligro…)</button><div class="chips" style="margin-bottom:8px"><button class="chip" data-mm="zona">+ Aviso de zona</button><button class="chip" data-mm="fuente">+ Fuente</button><button class="chip" data-mm="bar">+ Bar</button></div><div class="muted" id="mmTxt" style="margin-bottom:6px">Almuerzos en verde, cerveza en amarillo, fuentes en azul y avisos en rojo.</div><div class="mapbig" id="mapG"></div>`;
   mapa=nuevoMapa($("mapG"),MONTANEJOS,10);if(!mapa)return;
   D.bares.filter(b=>b.lat).forEach(b=>L.marker([b.lat,b.lon],{icon:pin(b.tipo==="cerveza"?"#e8a317":"#72b43a",esc(b.nombre))}).addTo(mapa).on("click",()=>location.hash="#bar-"+b.id));
   D.fuentes.filter(f=>f.lat).forEach(f=>L.marker([f.lat,f.lon],{icon:pin("#1e6fd9","💧 "+esc(f.nombre))}).addTo(mapa).bindPopup(`<b>${esc(f.nombre)}</b><br>${esc(f.notas||"")}${puedo(f)?`<br><button data-delf="${esc(f.id)}">Borrar</button>`:""}`));
@@ -430,13 +537,13 @@ function htmlStats(){
 }
 function htmlInsignias(){
   const pas=pasadas(),stat={};
-  for(const s of pas)for(const a of asis(s.id).filter(a=>a.estado==="voy")){const o=stat[a.device]||(stat[a.device]={n:a.nombre,sal:0,des:0,mad:0,bares:new Set()});o.sal++;o.des+=+s.desnivel||0;if((s.hora||"9")<"08:00")o.mad++;if(s.almuerzo_id)o.bares.add(s.almuerzo_id)}
+  for(const s of pas)for(const a of asis(s.id).filter(a=>a.estado==="voy")){const o=stat[a.device]||(stat[a.device]={n:a.nombre,sal:0,km:0,des:0,mad:0,bares:new Set()});o.sal++;o.km+=+s.km||0;o.des+=+s.desnivel||0;if((s.hora||"9")<"08:00")o.mad++;if(s.almuerzo_id)o.bares.add(s.almuerzo_id)}
   D.resenas.forEach(r=>{const o=stat[r.device];if(o)o.res=(o.res||0)+1});
   const arr=Object.values(stat);if(!arr.length)return `<h2>Insignias</h2><div class="empty">Las insignias aparecen cuando haya salidas pasadas con gente apuntada.</div>`;
   const top=(k,f)=>arr.slice().sort((a,b)=>f(b)-f(a))[0];
-  const ins=[["🚴","Más salidas",top("sal",o=>o.sal),o=>o.sal+" salidas"],["⛰","Más desnivel",top("des",o=>o.des),o=>o.des.toLocaleString("es-ES")+" m"],["🥖","Rey del almuerzo",top("bares",o=>o.bares.size),o=>o.bares.size+" bares"],["🌅","Madrugador",top("mad",o=>o.mad),o=>o.mad+" salidas antes de las 8"],["⭐","Crítico gastronómico",top("res",o=>o.res||0),o=>(o.res||0)+" reseñas"],["🛂","Pasaporte",top("pas",o=>visitados(Object.keys(stat).find(k=>stat[k]===o)).size),o=>visitados(Object.keys(stat).find(k=>stat[k]===o)).size+" bares"]];
+  const ins=[["🚴","Más salidas",top("sal",o=>o.sal),o=>o.sal+" salidas"],["🛣","Más kilómetros",top("km",o=>o.km),o=>Math.round(o.km).toLocaleString("es-ES")+" km"],["⛰","Más desnivel",top("des",o=>o.des),o=>o.des.toLocaleString("es-ES")+" m"],["🥖","Rey del almuerzo",top("bares",o=>o.bares.size),o=>o.bares.size+" bares"],["🌅","Madrugador",top("mad",o=>o.mad),o=>o.mad+" salidas antes de las 8"],["⭐","Crítico gastronómico",top("res",o=>o.res||0),o=>(o.res||0)+" reseñas"],["🛂","Pasaporte",top("pas",o=>visitados(Object.keys(stat).find(k=>stat[k]===o)).size),o=>visitados(Object.keys(stat).find(k=>stat[k]===o)).size+" bares"]];
   return `<h2>Insignias</h2><div class="medal">${ins.map(([e,t,o,f])=>`<div><b>${e}</b>${t}<br><strong>${esc(o.n)}</strong><br><span class="muted">${f(o)}</span></div>`).join("")}</div>
-  <h2>Ranking de salidas</h2><div class="card"><table class="tbl">${arr.sort((a,b)=>b.sal-a.sal).slice(0,15).map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.n)}</td><td style="text-align:right">${o.sal}</td></tr>`).join("")}</table></div>`;
+  <h2>Ranking de salidas</h2><div class="card"><table class="tbl"><tr><th></th><th>Socio</th><th style="text-align:right">Salidas</th><th style="text-align:right">Km</th></tr>${arr.sort((a,b)=>b.sal-a.sal||b.km-a.km).slice(0,15).map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.n)}</td><td style="text-align:right">${o.sal}</td><td style="text-align:right">${Math.round(o.km).toLocaleString("es-ES")}</td></tr>`).join("")}</table><div class="muted" style="font-size:12px;margin-top:6px">Km de las salidas a las que te apuntaste con «Voy».</div></div>`;
 }
 
 /* ---------- rutas, fijas ---------- */
@@ -586,7 +693,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.copiaped){const p=D.pedidos.find(x=>x.id===t.dataset.copiaped),ls=D.pedido_lineas.filter(l=>l.pedido_id===p.id);const res={};ls.forEach(l=>{const k=[l.prenda,l.opcion,l.talla].filter(Boolean).join(" · ");res[k]=(res[k]||0)+(l.cantidad||1)});navigator.clipboard?.writeText(p.titulo+"\n"+Object.entries(res).sort().map(([k,n])=>n+" × "+k).join("\n")+"\n\nPor socio:\n"+ls.map(l=>"· "+l.autor+": "+[l.prenda,l.opcion,l.talla].filter(Boolean).join(" ")+" ×"+(l.cantidad||1)+(l.nota?" ("+l.nota+")":"")).join("\n")).then(()=>toast("Resumen copiado"));return}
   if(t.dataset.ped){const p=D.pedidos.find(x=>x.id===t.dataset.ped);await upd("pedidos",p.id,{abierto:!p.abierto});return recargar("pedidos")}
   const a=t.dataset.act;if(!a)return;
-  ({nueva:()=>formSalida(null),editar:()=>formSalida(s),nuevobar:()=>formBar(null),editbar:()=>formBar(bar($("view").dataset.bid)),nuevaruta:()=>formRuta(null),nuevafija:formFija,nuevoevento:formEvento,nuevopedido:()=>formPedido(null),editpedido:()=>formPedido(D.pedidos.find(x=>x.id===$("view").dataset.pid)),nuevalista:()=>formLista(null),resumen:()=>formResumen(s),waresumen:()=>compartir(textoResumen(s)),nuevaencuesta:formEncuesta,
+  ({rapida:()=>formRapida(),sos:()=>vSOS(),aqui:()=>marcarAqui(),nueva:()=>formSalida(null),editar:()=>formSalida(s),nuevobar:()=>formBar(null),editbar:()=>formBar(bar($("view").dataset.bid)),nuevaruta:()=>formRuta(null),nuevafija:formFija,nuevoevento:formEvento,nuevopedido:()=>formPedido(null),editpedido:()=>formPedido(D.pedidos.find(x=>x.id===$("view").dataset.pid)),nuevalista:()=>formLista(null),resumen:()=>formResumen(s),waresumen:()=>compartir(textoResumen(s)),nuevaencuesta:formEncuesta,
    async delbar(){if(!confirmar("¿Borrar este sitio y sus reseñas?"))return;await del("bares",$("view").dataset.bid);location.hash="#bares";recargar("bares")},
    async cancelar(){if(!confirmar("¿Cancelar la salida? Se avisará a todos."))return;await upd("salidas",sid,{estado:"cancelada"});avisar("cancelada",sid);recargar("salidas")},
    async reactivar(){await upd("salidas",sid,{estado:"activa"});avisar("cambio",sid);recargar("salidas")},

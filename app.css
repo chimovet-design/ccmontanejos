@@ -138,3 +138,26 @@ canvas.prof{width:100%;height:70px;display:block}
 .mod .trio img:nth-child(1){width:22px;height:22px;left:26px;top:0}
 .mod .trio img:nth-child(2){width:36px;height:20px;left:0;bottom:0}
 .mod .trio img:nth-child(3){width:36px;height:20px;right:0;bottom:0}
+
+.wxres{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;text-align:center;margin:10px 0}
+.wxres div{background:#f4f7f1;border-radius:12px;padding:8px 4px}
+.wxres span{font-size:22px;display:block}.wxres b{display:block;font-size:16px}.wxres small{color:var(--mute);font-size:11.5px}
+.wxav{display:flex;gap:10px;align-items:flex-start;border-radius:12px;padding:9px 11px;margin:6px 0;border:1px solid}
+.wxav span{font-size:22px;line-height:1}.wxav b{display:block;font-size:14px}.wxav small{display:block;font-size:12.5px;opacity:.85}
+.wxav.n3{background:#fdecea;border-color:#f3b4ad;color:#8a1c12}
+.wxav.n2{background:#fff4e0;border-color:#f6cf8a;color:#7a4600}
+.wxav.n1{background:#eaf2fd;border-color:#bcd4f6;color:#16407a}
+.wxok{background:#eaf4df;border-radius:12px;padding:9px 11px;font-size:14px;color:#2b5a10;margin:6px 0}
+.wxh{display:flex;gap:6px;overflow-x:auto;margin-top:8px;padding-bottom:4px}
+.wxh div{flex:none;min-width:52px;background:#f4f7f1;border-radius:12px;padding:6px 4px;display:flex;flex-direction:column;align-items:center;gap:1px}
+.wxh span{font-size:18px}.wxh b{font-size:14px}.wxh small{font-size:11px;color:var(--mute)}
+.wxbox{background:#fff;border:1px solid var(--line);border-radius:14px;padding:10px;margin-top:4px}
+#wxHero .wxav{margin:4px 0;padding:6px 9px}#wxHero .wxav span{font-size:18px}
+
+.sosbtn{height:44px;min-width:56px;border-radius:22px;border:0;background:#c62828;color:#fff;font-weight:800;font-size:15px;letter-spacing:.5px;cursor:pointer;box-shadow:0 2px 6px rgba(198,40,40,.35)}
+.sosbig{display:flex;align-items:center;justify-content:center;min-height:64px;border-radius:16px;background:#c62828;color:#fff;font-size:20px;font-weight:800;text-decoration:none;margin-bottom:10px}
+.rapida{width:100%;display:flex;align-items:center;gap:12px;background:linear-gradient(135deg,#3f7a17,#72b43a);color:#fff;border:0;border-radius:18px;padding:14px 16px;margin-bottom:12px;text-align:left;font:inherit;cursor:pointer;box-shadow:0 4px 14px rgba(63,122,23,.3)}
+.rapida .ri{font-size:30px}.rapida b{display:block;font-size:17px}.rapida small{display:block;opacity:.9;font-size:13px}.rapida>span:last-child{margin-left:auto;font-size:26px}
+.aqui{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.aqui button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:12px 8px;font:inherit;font-size:14px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer}
+.aqui span{font-size:26px}
