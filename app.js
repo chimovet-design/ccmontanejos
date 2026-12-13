@@ -297,7 +297,7 @@ function vCiclofest(){
   const cs=D.colaboradores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));
   const en=k=>cs.filter(c=>cfKeys(c).includes(k));
   const yaYo=cs.some(c=>c.device===me.device&&c.relacion==="Yo");
-  let h=`<div class="cfhead"><div class="cft">🎉 Ciclofest</div><div class="cfs">Colaboración</div><p>Apúntate tú y apunta a familiares y amigos que quieran echar una mano. Marca todo el evento o solo las cosas en las que puede ayudar.</p>
+  let h=`<div class="cfhead"><div class="cft">🎉 Ciclofest 2027</div><div class="cfs">Colaboración</div><p>Apúntate tú y apunta a familiares y amigos que quieran echar una mano. Marca todo el evento o solo las cosas en las que puede ayudar.</p>
   <div class="cfnum">${Object.entries(CUANDO).map(([k,[e,t]])=>`<div><b>${en(k).length}</b><span>${e} ${t}</span></div>`).join("")}</div><div class="cftot">${cs.length} colaborador${cs.length===1?"":"es"} en total</div></div>
   <div class="card"><h3>Apuntar a alguien</h3><form class="f" id="fCf" style="margin-top:8px">
    <label>Nombre y apellidos<input id="cfN" required maxlength="60" placeholder="Nombre y apellidos" value="${yaYo?"":esc(me.nombre)}"></label>
@@ -322,7 +322,7 @@ function vCiclofest(){
       else{await ins("colaboradores",{nombre:nom,relacion:$("cfR").value,cuando:sel.join(","),notas:$("cfX").value.trim()||null,autor:me.nombre});toast("¡Apuntado! Gracias 🙌")}
       await recargar("colaboradores")}catch(err){$("cfE").textContent=err.message}};
   $("view").querySelectorAll("[data-delcf]").forEach(b=>b.onclick=async()=>{if(!confirmar("¿Quitar de la lista de colaboradores?"))return;try{await del("colaboradores",b.dataset.delcf);await recargar("colaboradores")}catch(err){toast(err.message)}});
-  if($("cfWa"))$("cfWa").onclick=()=>{const txt="🎉 *Ciclofest · Colaboradores*\n"+Object.entries(CUANDO).map(([k,[e,t]])=>{const l=en(k);return l.length?`\n${e} *${t}* (${l.length})\n`+l.map(c=>"· "+c.nombre+(c.notas?" ("+c.notas+")":"")).join("\n"):""}).join("\n")+`\n\nTotal: ${cs.length}. Apúntate en la app: ${location.href.split("#")[0]}#ciclofest`;
+  if($("cfWa"))$("cfWa").onclick=()=>{const txt="🎉 *Ciclofest 2027 · Colaboradores*\n"+Object.entries(CUANDO).map(([k,[e,t]])=>{const l=en(k);return l.length?`\n${e} *${t}* (${l.length})\n`+l.map(c=>"· "+c.nombre+(c.notas?" ("+c.notas+")":"")).join("\n"):""}).join("\n")+`\n\nTotal: ${cs.length}. Apúntate en la app: ${location.href.split("#")[0]}#ciclofest`;
     if(navigator.share){navigator.share({text:txt}).catch(()=>{});return}location.href="https://wa.me/?text="+encodeURIComponent(txt)};
 }
 
@@ -691,7 +691,7 @@ function vFotos(){const fs=D.fotos.slice().sort((a,b)=>b.creado.localeCompare(a.
 function vClub(){
   const av=D.avisos.slice().sort((a,b)=>(b.fijado-a.fijado)||b.creado.localeCompare(a.creado));
   let h=`<h2>Tablón</h2>${av.slice(0,5).map(a=>`<div class="card">${a.fijado?`<span class="tag" style="background:var(--g)">Fijado</span> `:""}<b>${esc(a.titulo)}</b><p style="margin:6px 0;white-space:pre-wrap">${esc(a.texto||"")}</p><div class="muted">${esc(a.autor||"")}${puedo(a)?` · <button class="btn sm" data-dela="${esc(a.id)}">Borrar</button>`:""}</div></div>`).join("")||`<div class="empty">Sin avisos.</div>`}<button class="btn" data-act="nuevoaviso" style="width:100%">Publicar en el tablón</button>`;
-  {const nc=D.colaboradores.length;h+=`<a href="#ciclofest" class="cfbanner"><span class="cfi">🎉</span><span><b>Ciclofest · Colaboración</b><small>${nc?nc+" colaborador"+(nc===1?"":"es")+" apuntado"+(nc===1?"":"s"):"Apúntate tú y apunta a quien quiera echar una mano"}</small></span><span>›</span></a>`}
+  {const nc=D.colaboradores.length;h+=`<a href="#ciclofest" class="cfbanner"><span class="cfi">🎉</span><span><b>Ciclofest 2027 · Colaboración</b><small>${nc?nc+" colaborador"+(nc===1?"":"es")+" apuntado"+(nc===1?"":"s"):"Apúntate tú y apunta a quien quiera echar una mano"}</small></span><span>›</span></a>`}
   h+=`<h2>Más</h2><div class="btns" style="flex-direction:column">${[["#marchas","Marchas y eventos"],["#pedidos","Pedidos de equipación"],["#socios","Socios"],["#rutas","Rutas del club"],["#avisosapp","Avisos al móvil"]].map(([u,t])=>`<a class="btn" href="${u}" style="display:flex;align-items:center;justify-content:space-between;text-decoration:none"><span>${t}</span><span>›</span></a>`).join("")}</div>`;
   h+=htmlEncuestas()+htmlPasaporte()+htmlStats()+htmlInsignias();
   $("view").innerHTML=h;
