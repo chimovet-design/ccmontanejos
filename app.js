@@ -17,7 +17,7 @@ const ZONAS={batida:"Batida de caza",obras:"Obras",cortada:"Pista o carretera co
 const toast=t=>{const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2600)};
 
 /* ---------- sesión ---------- */
-let me={device:LS("ccm-device"),nombre:LS("ccm-nombre"),club:LS("ccm-club"),junta:LS("ccm-junta")};
+let me={device:LS("ccm-device"),nombre:LS("ccm-nombre"),club:LS("ccm-club"),junta:LS("ccm-junta"),dev:LS("ccm-dev")};
 if(!me.device){me.device="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);LS("ccm-device",me.device)}
 const H=(extra)=>Object.assign({apikey:CFG.key,"Content-Type":"application/json","x-club":me.club,"x-device":me.device},me.junta?{"x-junta":me.junta}:{},extra||{});
 async function api(path,opt={}){
@@ -44,7 +44,7 @@ const D={};T.forEach(t=>D[t]=[]);
 async function cargar(){
   const res=await Promise.all(T.map(t=>api(t+"?select=*").catch(()=>[])));
   T.forEach((t,i)=>D[t]=res[i]||[]);
-  await materializarFijas();
+  await cargarCumplesHoy();await materializarFijas();
 }
 async function recargar(...ts){const res=await Promise.all(ts.map(t=>api(t+"?select=*").catch(()=>null)));ts.forEach((t,i)=>{if(res[i])D[t]=res[i]});route()}
 const bar=id=>D.bares.find(b=>b.id===id);
@@ -106,7 +106,7 @@ function route(){
   const h=(location.hash||"#salidas").slice(1);const[v,id]=h.split(/-(.+)/);
   document.querySelectorAll(".tabs a").forEach(a=>a.classList.toggle("on",a.dataset.t===v||(v==="salida"&&a.dataset.t==="salidas")||(v==="bar"&&a.dataset.t==="bares")));
   if(mapa){mapa.remove();mapa=null}
-  const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes}[v]||vSalidas;
+  const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev}[v]||vSalidas;
   $("view").innerHTML="";fn(id);window.scrollTo(0,0);
 }
 window.addEventListener("hashchange",route);
@@ -284,9 +284,9 @@ function textoResumen(s){const voy=asis(s.id).filter(a=>a.estado==="voy"),b=bar(
   return [`🚴 Resumen · ${s.titulo} (${fDia(s.fecha)})`,(s.km_real||s.km)?`📏 ${s.km_real||s.km} km${(s.desnivel_real||s.desnivel)?" · "+(s.desnivel_real||s.desnivel)+" m+":""}`:"",`👥 Fuimos ${voy.length}: ${voy.map(a=>a.nombre).join(", ")}`,b?`🥖 Almuerzo en ${b.nombre}`:"",s.cronica||"",it("inc").length?"🔧 Incidencias:\n"+it("inc").join("\n"):"",it("ane").length?"😂 Lo mejor:\n"+it("ane").join("\n"):"",`📷 Fotos y más: ${location.href.split("#")[0]}#salida-${s.id}`].filter(Boolean).join("\n")}
 
 /* ---------- cumpleaños, encuestas y pasaporte ---------- */
-const cumpleHoy=()=>proximosCumples().filter(x=>x.dias===0).map(x=>x.s);
-function proximosCumples(){const hoy=new Date();const reales=new Set(D.socios.filter(s=>!s.device.startsWith("pre-")).map(s=>s.nombre.trim().toLowerCase()));return D.socios.filter(s=>/^\d\d-\d\d$/.test(s.cumple||"")&&!(s.device.startsWith("pre-")&&reales.has(s.nombre.trim().toLowerCase()))).map(s=>{const[m,d]=s.cumple.split("-").map(Number);let f=new Date(hoy.getFullYear(),m-1,d);if(f<new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()))f.setFullYear(f.getFullYear()+1);return{s,f,dias:Math.round((f-new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()))/864e5)}}).filter(x=>x.dias<=31).sort((a,b)=>a.dias-b.dias)}
-function htmlCumples(){const xs=proximosCumples();if(!xs.length)return "";return `<h2>Cumpleaños</h2><div class="card">${xs.map(x=>`<div class="row sp cm"><span>${x.dias===0?"🎂 ":""}<b>${esc(x.s.nombre)}</b></span><span class="muted">${x.dias===0?"¡Hoy!":x.f.toLocaleDateString("es-ES",{day:"numeric",month:"long"})}</span></div>`).join("")}</div>`}
+let CUMPLES_HOY=[];
+async function cargarCumplesHoy(){try{CUMPLES_HOY=(await api("rpc/cumples_hoy",{method:"POST",body:{}}))||[]}catch(_){CUMPLES_HOY=[]}}
+const cumpleHoy=()=>CUMPLES_HOY.map(n=>({nombre:n}));
 function htmlEncuestas(){const vs=D.votaciones.filter(v=>!v.salida_id).sort((a,b)=>b.creado.localeCompare(a.creado));const abiertas=vs.filter(v=>!v.cierra||v.cierra>=hoyISO());
   return `<h2>Encuestas del club</h2>${abiertas.map(v=>htmlVotacion(v)+(puedo(v)?`<div style="margin:-6px 0 12px;text-align:right"><button class="btn sm r" data-delvot="${esc(v.id)}">Borrar encuesta</button></div>`:"")).join("")||`<div class="muted" style="margin-bottom:10px">No hay encuestas abiertas.</div>`}<button class="btn" data-act="nuevaencuesta" style="width:100%">Crear encuesta</button>`}
 function formEncuesta(){const ma=new Date();ma.setDate(ma.getDate()+7);$("pane").innerHTML=`<h2>Nueva encuesta</h2><form class="f" id="fEn"><label>Pregunta<input id="enP" required maxlength="120" placeholder="¿Qué día hacemos la cena del club?"></label><label>Opciones, una por línea<textarea id="enO" rows="4" required placeholder="Viernes 23\nSábado 24"></textarea></label><label>Se cierra el<input type="date" id="enC" value="${isoOf(ma)}"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Publicar</button></div></form>`;$("sheet").classList.add("on");
@@ -395,7 +395,7 @@ function vClub(){
   const av=D.avisos.slice().sort((a,b)=>(b.fijado-a.fijado)||b.creado.localeCompare(a.creado));
   let h=`<h2>Tablón</h2>${av.slice(0,5).map(a=>`<div class="card">${a.fijado?`<span class="tag" style="background:var(--g)">Fijado</span> `:""}<b>${esc(a.titulo)}</b><p style="margin:6px 0;white-space:pre-wrap">${esc(a.texto||"")}</p><div class="muted">${esc(a.autor||"")}${puedo(a)?` · <button class="btn sm" data-dela="${esc(a.id)}">Borrar</button>`:""}</div></div>`).join("")||`<div class="empty">Sin avisos.</div>`}<button class="btn" data-act="nuevoaviso" style="width:100%">Publicar en el tablón</button>`;
   h+=`<h2>Más</h2><div class="btns" style="flex-direction:column">${[["#marchas","Marchas y eventos"],["#pedidos","Pedidos de equipación"],["#socios","Socios"],["#rutas","Rutas del club"],["#fijas","Salidas fijas"],["#avisosapp","Avisos al móvil"]].map(([u,t])=>`<a class="btn" href="${u}" style="display:flex;align-items:center;justify-content:space-between;text-decoration:none"><span>${t}</span><span>›</span></a>`).join("")}</div>`;
-  h+=htmlCumples()+htmlEncuestas()+htmlPasaporte()+htmlStats()+htmlInsignias();
+  h+=htmlEncuestas()+htmlPasaporte()+htmlStats()+htmlInsignias();
   $("view").innerHTML=h;
 }
 function htmlStats(){
@@ -481,18 +481,41 @@ function formPedido(p){
 
 /* ---------- socios ---------- */
 function vSocios(){const yo=D.socios.find(s=>s.device===me.device);
-  $("view").innerHTML=`<h2>Socios</h2><div class="card"><h3>Mi ficha</h3><form class="f" id="fS" style="margin-top:8px"><div class="row">${yo?.foto?`<img src="${esc(yo.foto)}" alt="" style="width:64px;height:64px;border-radius:32px;object-fit:cover">`:""}<label class="btn sm" style="display:flex;align-items:center">Foto<input type="file" accept="image/*" hidden id="sFo"></label></div><label>Nombre<input id="sNo" required maxlength="40" value="${esc(yo?.nombre||me.nombre)}"></label><label>Mis bicis<input id="sBi" maxlength="100" value="${esc(yo?.bicis||"")}" placeholder="Orbea Orca, Specialized Levo…"></label><label>Modalidad preferida<select id="sMo">${["",...Object.keys(MOD)].map(m=>`<option ${yo?.modalidad===m?"selected":""}>${m}</option>`).join("")}</select></label><label>Cumpleaños (día y mes, sin año)<input id="sCu" placeholder="dd/mm" maxlength="5" inputmode="numeric" value="${esc(yo?.cumple?yo.cumple.split("-").reverse().join("/"):"")}"></label><label>Sobre mí<input id="sBo" maxlength="140" value="${esc(yo?.bio||"")}"></label><div class="muted">No pongas datos de salud ni teléfono: esto lo ve todo el club.</div><button class="btn p">Guardar ficha</button></form></div>
+  $("view").innerHTML=`<h2>Socios</h2><div class="card"><h3>Mi ficha</h3><form class="f" id="fS" style="margin-top:8px"><div class="row">${yo?.foto?`<img src="${esc(yo.foto)}" alt="" style="width:64px;height:64px;border-radius:32px;object-fit:cover">`:""}<label class="btn sm" style="display:flex;align-items:center">Foto<input type="file" accept="image/*" hidden id="sFo"></label></div><label>Nombre<input id="sNo" required maxlength="40" value="${esc(yo?.nombre||me.nombre)}"></label><label>Mis bicis<input id="sBi" maxlength="100" value="${esc(yo?.bicis||"")}" placeholder="Orbea Orca, Specialized Levo…"></label><label>Modalidad preferida<select id="sMo">${["",...Object.keys(MOD)].map(m=>`<option ${yo?.modalidad===m?"selected":""}>${m}</option>`).join("")}</select></label><label>Sobre mí<input id="sBo" maxlength="140" value="${esc(yo?.bio||"")}"></label><div class="muted">No pongas datos de salud ni teléfono: esto lo ve todo el club.</div><button class="btn p">Guardar ficha</button></form></div>
   ${D.socios.filter(s=>s.device!==me.device&&!s.device.startsWith("pre-")).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(s=>`<div class="card row">${s.foto?`<img src="${esc(s.foto)}" alt="" style="width:52px;height:52px;border-radius:26px;object-fit:cover">`:`<div style="width:52px;height:52px;border-radius:26px;background:#eaf4df;display:flex;align-items:center;justify-content:center;font-weight:700">${esc(s.nombre[0]||"?")}</div>`}<div class="grow"><b>${esc(s.nombre)}</b><div class="muted">${esc([s.modalidad,s.bicis].filter(Boolean).join(" · "))}</div>${s.bio?`<div style="font-size:14px">${esc(s.bio)}</div>`:""}</div></div>`).join("")}`;
   let foto=yo?.foto||null;
   $("sFo").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{foto=await subir("fotos",await reducir(f,600,.8),"jpg","image/jpeg");toast("Foto lista, pulsa Guardar")}catch(err){toast(err.message)}};
-  $("fS").onsubmit=async e=>{e.preventDefault();const n=$("sNo").value.trim();try{await api("socios",{method:"POST",body:{device:me.device,nombre:n,foto,bicis:$("sBi").value.trim()||null,modalidad:$("sMo").value||null,bio:$("sBo").value.trim()||null,cumple:(m=>m?String(m[2]).padStart(2,"0")+"-"+String(m[1]).padStart(2,"0"):null)($("sCu").value.match(/^(\d{1,2})\/(\d{1,2})$/))},prefer:"resolution=merge-duplicates,return=representation"});me.nombre=n;LS("ccm-nombre",n);recargar("socios");toast("Ficha guardada")}catch(err){toast(err.message)}}}
+  $("fS").onsubmit=async e=>{e.preventDefault();const n=$("sNo").value.trim();try{await api("socios",{method:"POST",body:{device:me.device,nombre:n,foto,bicis:$("sBi").value.trim()||null,modalidad:$("sMo").value||null,bio:$("sBo").value.trim()||null},prefer:"resolution=merge-duplicates,return=representation"});me.nombre=n;LS("ccm-nombre",n);recargar("socios");toast("Ficha guardada")}catch(err){toast(err.message)}}}
 
 /* ---------- ajustes ---------- */
 function vAjustes(){$("view").innerHTML=`<h2>Ajustes</h2><div class="card f"><label>Tu nombre<input id="aN" value="${esc(me.nombre)}" maxlength="40"></label><button class="btn p" data-act="guardanombre">Guardar nombre</button></div>
   <div class="card"><h3>Avisos al móvil</h3><p class="muted">${LS("ccm-push")?"Activados en este móvil.":"No activados en este móvil."}</p><a class="btn" href="#avisosapp" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Instrucciones y prueba</a></div>
   <div class="card f"><h3>Junta</h3><p class="muted" style="margin:0">Con el código de junta puedes editar o borrar lo que haya puesto cualquiera y abrir pedidos.</p>${me.junta?`<b>Modo junta activado</b><button class="btn" data-act="sinjunta">Salir del modo junta</button>`:`<input id="aJ" placeholder="Código de junta" autocomplete="off"><button class="btn" data-act="junta">Activar modo junta</button>`}</div>
   <div class="card"><h3>Compartir la app</h3><button class="btn" data-act="invitar" style="width:100%">Invitar por WhatsApp</button></div>
-  <button class="btn r" data-act="salir" style="width:100%">Cerrar sesión en este móvil</button>`}
+  <button class="btn r" data-act="salir" style="width:100%">Cerrar sesión en este móvil</button>
+  <p style="text-align:center;margin-top:28px"><a href="#dev" class="muted" style="font-size:12px;text-decoration:none">·</a></p>`}
+
+/* ---------- desarrollador (solo con el código de desarrollador) ---------- */
+const devApi=(fn,body={})=>fetch(CFG.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:H({"x-dev":me.dev||""}),body:JSON.stringify(body)}).then(async r=>{if(!r.ok){let t="";try{t=(await r.json()).message}catch(_){}throw new Error(t||"Error "+r.status)}const x=await r.text();return x?JSON.parse(x):null});
+const MESES=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+const fCum=d=>{const[m,dd]=d.split("-").map(Number);return dd+" de "+MESES[m-1]};
+const aDia=t=>{const m=(t||"").trim().match(/^(\d{1,2})\/(\d{1,2})$/);if(!m)return null;const d=+m[1],mm=+m[2];if(mm<1||mm>12||d<1||d>[31,29,31,30,31,30,31,31,30,31,30,31][mm-1])return null;return String(mm).padStart(2,"0")+"-"+String(d).padStart(2,"0")};
+async function vDev(){
+  if(!me.dev){$("view").innerHTML=`<h2>Desarrollador</h2><div class="card f"><input id="dC" type="password" placeholder="Código" autocomplete="off"><button class="btn p" id="dOk">Entrar</button><p class="err" id="dErr"></p></div>`;
+    $("dOk").onclick=async()=>{me.dev=$("dC").value.trim();try{await devApi("dev_cumples");LS("ccm-dev",me.dev);vDev()}catch(_){me.dev=null;$("dErr").textContent="Código incorrecto."}};return}
+  let xs=[];try{xs=(await devApi("dev_cumples"))||[]}catch(e){me.dev=null;LS("ccm-dev",null);vDev();return}
+  xs.sort((a,b)=>a.dia.localeCompare(b.dia)||a.nombre.localeCompare(b.nombre));
+  $("view").innerHTML=`<h2>Desarrollador · Cumpleaños</h2>
+  <div class="card f"><h3 id="dTit">Añadir cumpleaños</h3><input id="dNo" maxlength="40" placeholder="Nombre (como entra en la app)"><input id="dDi" maxlength="5" inputmode="numeric" placeholder="dd/mm"><input type="hidden" id="dAn"><button class="btn p" id="dGu">Guardar</button><p class="err" id="dErr"></p>
+  <p class="muted" style="margin:0">Nadie del club ve estas fechas. La víspera a las 20:00 llega «Mañana es el cumpleaños de…» a todos menos a él, y el día a las 8:00 la felicitación a todos. Para que no le llegue la víspera, el nombre tiene que coincidir con el que usa en la app.</p></div>
+  <div class="card">${xs.length?xs.map(x=>`<div class="row sp cm"><span><b>${esc(x.nombre)}</b> <span class="muted">${fCum(x.dia)}</span></span><span><button class="btn sm" data-ded="${esc(x.nombre)}" data-dia="${esc(x.dia)}">Editar</button> <button class="btn sm r" data-dbo="${esc(x.nombre)}">Borrar</button></span></div>`).join(""):'<p class="muted">Todavía no hay cumpleaños.</p>'}</div>
+  <button class="btn" id="dSal" style="width:100%">Salir del modo desarrollador</button>`;
+  $("dGu").onclick=async()=>{const n=$("dNo").value.trim(),d=aDia($("dDi").value);if(!n||!d){$("dErr").textContent="Pon el nombre y la fecha como dd/mm.";return}
+    try{await devApi("dev_guardar_cumple",{p_nombre:n,p_dia:d,p_antes:$("dAn").value||null});toast("Cumpleaños guardado");await cargarCumplesHoy();vDev()}catch(e){$("dErr").textContent=e.message}};
+  $("view").querySelectorAll("[data-ded]").forEach(b=>b.onclick=()=>{$("dTit").textContent="Editar cumpleaños";$("dNo").value=b.dataset.ded;$("dAn").value=b.dataset.ded;const[m,d]=b.dataset.dia.split("-");$("dDi").value=d+"/"+m;window.scrollTo(0,0)});
+  $("view").querySelectorAll("[data-dbo]").forEach(b=>b.onclick=async()=>{if(!confirmar("¿Borrar el cumpleaños de "+b.dataset.dbo+"?"))return;try{await devApi("dev_borrar_cumple",{p_nombre:b.dataset.dbo});toast("Borrado");await cargarCumplesHoy();vDev()}catch(e){toast(e.message)}});
+  $("dSal").onclick=()=>{me.dev=null;LS("ccm-dev",null);location.hash="#ajustes"};
+}
 
 /* ---------- acciones ---------- */
 const cerrar=()=>$("sheet").classList.remove("on");
@@ -589,7 +612,7 @@ async function entrar(club){
   if(await r.json()!==true)throw new Error("Ese no es el código del club.");
   me.club=club;LS("ccm-club",club);$("gate").classList.add("off");
   $("view").innerHTML=`<div class="empty">Cargando…</div>`;await cargar();
-  if(!D.socios.some(s=>s.device===me.device)){const pre=D.socios.find(s=>s.device.startsWith("pre-")&&s.nombre.trim().toLowerCase()===me.nombre.trim().toLowerCase());api("socios",{method:"POST",body:{device:me.device,nombre:me.nombre,cumple:pre?.cumple||null},prefer:"resolution=ignore-duplicates"}).catch(()=>{})}
+  if(!D.socios.some(s=>s.device===me.device)){const pre=D.socios.find(s=>s.device.startsWith("pre-")&&s.nombre.trim().toLowerCase()===me.nombre.trim().toLowerCase());api("socios",{method:"POST",body:{device:me.device,nombre:me.nombre},prefer:"resolution=ignore-duplicates"}).catch(()=>{})}
   route();
 }
 $("gNom").value=me.nombre;
