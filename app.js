@@ -13,7 +13,8 @@ const DIAS=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"
 const MOD={Carretera:{c:"#72b43a",logo:"logo-carretera.png"},"Montaña":{c:"#c62828",logo:"logo-btt.png"},"e-MTB":{c:"#2e7d32",logo:"logo-emtb.png?v=2"}};
 const MONTANEJOS=[40.0683,-0.5227];
 const MATERIAL=["Herramienta","Cámaras","Botiquín","Bomba","Luces","Cadena/eslabón"];
-const ZONAS={batida:"Batida de caza",obras:"Obras",cortada:"Pista o carretera cortada",perros:"Perros sueltos",gravilla:"Gravilla / firme malo",otro:"Otro aviso"};
+const PUNTOS={mirador:["🏞","Panorámica / mirador"],interes:["📸","Punto de interés"],aparcamiento:["🅿️","Aparcamiento"],descanso:["🪑","Zona de descanso"]};
+const ZONAS={peligro:"Peligro",batida:"Batida de caza",obras:"Obras",cortada:"Pista o carretera cortada",perros:"Perros sueltos",gravilla:"Gravilla / firme malo",otro:"Otro aviso"};
 const toast=t=>{const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2600)};
 
 /* ---------- sesión ---------- */
@@ -172,15 +173,40 @@ function vSOS(){
 }
 
 /* ---------- marcar un punto donde estoy ---------- */
-function marcarAqui(){
-  $("pane").innerHTML=`<h2>Marcar donde estoy</h2><p class="muted" style="margin-top:0">Se guarda en el mapa del club en el sitio exacto donde estás ahora.</p>
-  <div class="aqui">
-   <button data-aqui="fuente"><span>💧</span>Fuente</button>
-   ${Object.entries(ZONAS).map(([k,v])=>`<button data-aqui="${k}"><span>${{batida:"🦌",obras:"🚧",cortada:"⛔",perros:"🐕",gravilla:"⚠️",otro:"❗"}[k]||"⚠️"}</span>${esc(v)}</button>`).join("")}
-  </div><p class="err" id="aqErr"></p><button type="button" class="btn" data-close style="width:100%">Cancelar</button>`;
-  $("sheet").classList.add("on");
-  $("pane").querySelectorAll("[data-aqui]").forEach(b=>b.onclick=async()=>{const t=b.dataset.aqui;$("aqErr").textContent="Buscando tu ubicación…";
-    try{const[la,lo]=await posicion();$("aqErr").textContent="";if(t==="fuente")formFuente([la,lo]);else{formZona([la,lo]);$("zT").value=t}}catch(err){$("aqErr").textContent=err.message}});
+let aquiMk=null;
+const AQUI=[["Lo más habitual",[["peligro","⚠️ Aviso de peligro"],["perros","🐕 Perros sueltos"],["fuente","💧 Fuente"],["bar","🥖 Bar o restaurante"],["mirador","🏞 Panorámica / mirador"]]],
+  ["Más avisos",[["batida","🦌 Batida de caza"],["obras","🚧 Obras"],["cortada","⛔ Pista o carretera cortada"],["gravilla","⚠️ Gravilla / firme malo"],["otro","❗ Otro aviso"]]],
+  ["Más puntos",[["interes","📸 Punto de interés"],["descanso","🪑 Zona de descanso"],["aparcamiento","🅿️ Aparcamiento"]]]];
+const AQPH={peligro:"Bajada con piedra suelta, curva cerrada…",perros:"Masía con perros sueltos a la derecha",fuente:"Fuente de los Baños · potable todo el año",mirador:"Vista del embalse de Arenós",batida:"Batida el sábado, evitad la pista",obras:"Obras en el puente hasta marzo",cortada:"Pista cortada por desprendimiento",gravilla:"Gravilla en la curva",otro:"Escribe el aviso",interes:"Ermita de San José",descanso:"Bancos y sombra",aparcamiento:"Para dejar el coche antes de la ruta"};
+async function marcarAqui(){
+  if((location.hash||"").slice(1)!=="mapa"){location.hash="#mapa";setTimeout(marcarAqui,400);return}
+  if(!mapa)return;
+  const pn=$("aquiPanel");pn.hidden=false;pn.innerHTML=`<div class="muted">📡 Buscando dónde estás…</div>`;pn.scrollIntoView({behavior:"smooth",block:"nearest"});
+  let ll,txt;
+  try{const[la,lo,ac]=await posicion();ll=[la,lo];txt=`📍 Estás aquí (±${ac} m). Si no es el sitio exacto, arrastra el punto o toca en el mapa.`}
+  catch(err){const c=mapa.getCenter();ll=[c.lat,c.lng];txt=err.message+" Toca en el mapa el sitio exacto."}
+  if(!mapa)return;
+  if(aquiMk)aquiMk.remove();
+  aquiMk=L.marker(ll,{draggable:true,zIndexOffset:1000,icon:L.divIcon({className:"",html:'<div class="aquimk">📍</div>',iconSize:[40,40],iconAnchor:[20,38]})}).addTo(mapa);
+  mapa.setView(ll,16);modoMapa="aqui";
+  const ma=new Date();ma.setDate(ma.getDate()+7);
+  pn.innerHTML=`<div style="font-size:14px;margin-bottom:8px">${esc(txt)}</div><form class="f" id="fAq">
+   <label>¿Qué hay aquí?<select id="aqT">${AQUI.map(([g,os])=>`<optgroup label="${g}">${os.map(([k,t])=>`<option value="${k}">${t}</option>`).join("")}</optgroup>`).join("")}</select></label>
+   <label id="aqLN">Nombre o aviso concreto<input id="aqX" maxlength="140" placeholder="${esc(AQPH.peligro)}"></label>
+   <label id="aqLC">Válido hasta (vacío = siempre)<input type="date" id="aqC" value="${isoOf(ma)}"></label>
+   <div class="btns"><button type="button" class="btn" id="aqNo">Cancelar</button><button class="btn p" id="aqOk">Guardar en el mapa</button></div><p class="err" id="aqErr"></p></form>`;
+  const ajustar=()=>{const t=$("aqT").value,aviso=!!ZONAS[t];$("aqLC").style.display=aviso?"":"none";$("aqX").placeholder=AQPH[t]||"";$("aqX").required=t==="fuente"||t==="otro";$("aqLN").firstChild.textContent=t==="fuente"?"Nombre de la fuente":t==="otro"?"Escribe el aviso":aviso?"Aviso concreto (opcional)":"Descripción (opcional)";$("aqOk").textContent=t==="bar"?"Seguir con los datos del bar":"Guardar en el mapa"};
+  $("aqT").onchange=ajustar;ajustar();
+  const fin=()=>{aquiMk?.remove();aquiMk=null;modoMapa=null;pn.hidden=true};
+  $("aqNo").onclick=fin;
+  $("fAq").onsubmit=async e=>{e.preventDefault();const p=aquiMk.getLatLng(),q=[+p.lat.toFixed(6),+p.lng.toFixed(6)],t=$("aqT").value,x=$("aqX").value.trim();$("aqErr").textContent="";$("aqOk").disabled=true;
+    try{
+      if(t==="bar"){fin();formBar(null,q);return}
+      if(t==="fuente"){await ins("fuentes",{nombre:x||"Fuente",notas:null,lat:q[0],lon:q[1],autor:me.nombre});await recargar("fuentes");fin();toast("Fuente guardada en el mapa");return}
+      const row={tipo:t,texto:x||null,caduca:ZONAS[t]?($("aqC").value||null):null,lat:q[0],lon:q[1],autor:me.nombre};
+      try{await ins("zonas",row)}catch(err){if(ZONAS[t]&&t!=="peligro")throw err;const lab=PUNTOS[t]?PUNTOS[t][1]:"Peligro";await ins("zonas",{...row,tipo:"otro",texto:lab+(x?": "+x:"")})}
+      await recargar("zonas");fin();toast(ZONAS[t]?"Aviso guardado en el mapa":"Punto guardado en el mapa");
+    }catch(err){if($("aqErr"))$("aqErr").textContent="No se pudo guardar: "+err.message}if($("aqOk"))$("aqOk").disabled=false};
 }
 
 /* ---------- GPX ---------- */
@@ -210,11 +236,12 @@ const pin=(c,t)=>L.divIcon({className:"",html:`<div style="background:${c};color
 function route(){
   const h=(location.hash||"#salidas").slice(1);const[v,id]=h.split(/-(.+)/);
   document.querySelectorAll(".tabs a").forEach(a=>a.classList.toggle("on",a.dataset.t===v||(v==="salida"&&a.dataset.t==="salidas")||(v==="bar"&&a.dataset.t==="bares")));
-  if(mapa){mapa.remove();mapa=null}
+  if(mapa){mapa.remove();mapa=null}aquiMk=null;if(modoMapa==="aqui")modoMapa=null;
   const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev}[v]||vSalidas;
   $("view").innerHTML="";fn(id);window.scrollTo(0,0);
   const cur=v+(id?"-"+id:"");if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
   $("bAtras").hidden=PESTANAS.includes(v)&&!id;
+  $("devTag").hidden=!me.dev;
 }
 /* ---------- volver atrás ---------- */
 const PESTANAS=["salidas","bares","mapa","fotos","club"],PILA=[];
@@ -242,7 +269,7 @@ function vSalidas(){
   const pr=proximas().filter(s=>filtroMod==="Todas"||s.modalidad===filtroMod);
   const next=pr.find(s=>s.estado!=="cancelada");
   let h="";
-  const avisosZona=D.zonas.filter(z=>!z.caduca||z.caduca>=hoyISO());
+  const avisosZona=D.zonas.filter(z=>!PUNTOS[z.tipo]&&(!z.caduca||z.caduca>=hoyISO()));
   if(avisosZona.length)h+=`<div class="aviso"><b>Avisos de zona:</b> ${avisosZona.slice(0,2).map(z=>esc(ZONAS[z.tipo]||z.tipo)+(z.texto?" · "+esc(z.texto):"")).join(" — ")} <a href="#mapa">ver mapa</a></div>`;
   const ch=cumpleHoy();if(ch.length)h+=`<div class="card" style="background:#fff6e0">🎂 <b>Hoy es el cumpleaños de ${ch.map(x=>esc(x.nombre)).join(" y ")}</b>. ¡Felicidades!</div>`;
   if(!LS("ccm-push"))h+=`<div class="card" style="background:#eaf4df"><b>Activa los avisos de salidas</b><div class="muted">Para enterarte cuando alguien programa una salida.</div><div class="btns" style="margin-top:8px"><a class="btn p" href="#avisosapp" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Cómo activarlos</a></div></div>`;
@@ -500,12 +527,13 @@ function formBar(b,ll){
 /* ---------- mapa general ---------- */
 let modoMapa=null;
 function vMapa(){
-  $("view").innerHTML=`<button class="btn p" data-act="aqui" style="width:100%;min-height:48px;margin-bottom:8px">📍 Marcar donde estoy (fuente, peligro…)</button><div class="chips" style="margin-bottom:8px"><button class="chip" data-mm="zona">+ Aviso de zona</button><button class="chip" data-mm="fuente">+ Fuente</button><button class="chip" data-mm="bar">+ Bar</button></div><div class="muted" id="mmTxt" style="margin-bottom:6px">Almuerzos en verde, cerveza en amarillo, fuentes en azul y avisos en rojo.</div><div class="mapbig" id="mapG"></div>`;
+  $("view").innerHTML=`<button class="btn p" data-act="aqui" style="width:100%;min-height:48px;margin-bottom:8px">📍 Marcar donde estoy (fuente, peligro…)</button><div class="chips" style="margin-bottom:8px"><button class="chip" data-mm="zona">+ Aviso de zona</button><button class="chip" data-mm="fuente">+ Fuente</button><button class="chip" data-mm="bar">+ Bar</button></div><div class="muted" id="mmTxt" style="margin-bottom:6px">Almuerzos en verde, cerveza en amarillo, fuentes en azul, avisos en rojo y puntos de interés en morado.</div><div class="mapbig" id="mapG"></div><div class="card" id="aquiPanel" hidden style="margin-top:10px"></div>`;
   mapa=nuevoMapa($("mapG"),MONTANEJOS,10);if(!mapa)return;
   D.bares.filter(b=>b.lat).forEach(b=>L.marker([b.lat,b.lon],{icon:pin(b.tipo==="cerveza"?"#e8a317":"#72b43a",esc(b.nombre))}).addTo(mapa).on("click",()=>location.hash="#bar-"+b.id));
   D.fuentes.filter(f=>f.lat).forEach(f=>L.marker([f.lat,f.lon],{icon:pin("#1e6fd9","💧 "+esc(f.nombre))}).addTo(mapa).bindPopup(`<b>${esc(f.nombre)}</b><br>${esc(f.notas||"")}${puedo(f)?`<br><button data-delf="${esc(f.id)}">Borrar</button>`:""}`));
-  D.zonas.filter(z=>z.lat&&(!z.caduca||z.caduca>=hoyISO())).forEach(z=>L.marker([z.lat,z.lon],{icon:pin("#c62828","⚠ "+esc(ZONAS[z.tipo]||z.tipo))}).addTo(mapa).bindPopup(`<b>${esc(ZONAS[z.tipo]||z.tipo)}</b><br>${esc(z.texto||"")}<br><small>${z.caduca?"Hasta el "+esc(fDia(z.caduca)):""} · ${esc(z.autor||"")}</small>${puedo(z)?`<br><button data-delz="${esc(z.id)}">Quitar aviso</button>`:""}`));
-  mapa.on("click",e=>{if(!modoMapa)return;const ll=[+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)];const m=modoMapa;modoMapa=null;$("mmTxt").textContent="Almuerzos en verde, cerveza en amarillo, fuentes en azul y avisos en rojo.";
+  D.zonas.filter(z=>z.lat&&PUNTOS[z.tipo]).forEach(z=>L.marker([z.lat,z.lon],{icon:pin("#7b1fa2",PUNTOS[z.tipo][0]+" "+esc(z.texto||PUNTOS[z.tipo][1]))}).addTo(mapa).bindPopup(`<b>${PUNTOS[z.tipo][0]} ${esc(PUNTOS[z.tipo][1])}</b><br>${esc(z.texto||"")}<br><small>${esc(z.autor||"")}</small>${puedo(z)?`<br><button data-delz="${esc(z.id)}">Quitar</button>`:""}`));
+  D.zonas.filter(z=>z.lat&&!PUNTOS[z.tipo]&&(!z.caduca||z.caduca>=hoyISO())).forEach(z=>L.marker([z.lat,z.lon],{icon:pin("#c62828","⚠ "+esc(ZONAS[z.tipo]||z.tipo))}).addTo(mapa).bindPopup(`<b>${esc(ZONAS[z.tipo]||z.tipo)}</b><br>${esc(z.texto||"")}<br><small>${z.caduca?"Hasta el "+esc(fDia(z.caduca)):""} · ${esc(z.autor||"")}</small>${puedo(z)?`<br><button data-delz="${esc(z.id)}">Quitar aviso</button>`:""}`));
+  mapa.on("click",e=>{if(modoMapa==="aqui"&&aquiMk){aquiMk.setLatLng(e.latlng);return}if(!modoMapa)return;const ll=[+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)];const m=modoMapa;modoMapa=null;$("mmTxt").textContent="Almuerzos en verde, cerveza en amarillo, fuentes en azul y avisos en rojo.";
     if(m==="bar")formBar(null,ll);else if(m==="fuente")formFuente(ll);else formZona(ll)});
 }
 function formZona(ll){const ma=new Date();ma.setDate(ma.getDate()+2);
@@ -621,7 +649,7 @@ function vAjustes(){$("view").innerHTML=`<h2>Ajustes</h2><div class="card f"><la
   <div class="card f"><h3>Junta</h3><p class="muted" style="margin:0">Con el código de junta puedes editar o borrar lo que haya puesto cualquiera y abrir pedidos.</p>${me.junta?`<b>Modo junta activado</b><button class="btn" data-act="sinjunta">Salir del modo junta</button>`:`<input id="aJ" placeholder="Código de junta" autocomplete="off"><button class="btn" data-act="junta">Activar modo junta</button>`}</div>
   <div class="card"><h3>Compartir la app</h3><button class="btn" data-act="invitar" style="width:100%">Invitar por WhatsApp</button></div>
   <button class="btn r" data-act="salir" style="width:100%">Cerrar sesión en este móvil</button>
-  <a href="#dev" class="muted" style="display:block;text-align:center;margin-top:22px;font-size:13px">🔒 Modo desarrollador</a>`}
+  ${me.dev?`<a href="#dev" class="devon">🔓 Modo desarrollador ACTIVO · entrar</a>`:`<a href="#dev" class="muted" style="display:block;text-align:center;margin-top:22px;font-size:13px">🔒 Modo desarrollador</a>`}`}
 
 /* ---------- desarrollador (solo con el código de desarrollador) ---------- */
 const devApi=(fn,body={})=>fetch(CFG.url+"/rest/v1/rpc/"+fn,{method:"POST",headers:H({"x-dev":me.dev||""}),body:JSON.stringify(body)}).then(async r=>{if(!r.ok){let t="";try{t=(await r.json()).message}catch(_){}throw new Error(t||"Error "+r.status)}const x=await r.text();return x?JSON.parse(x):null});
@@ -630,7 +658,7 @@ const fCum=d=>{const[m,dd]=d.split("-").map(Number);return dd+" de "+MESES[m-1]}
 const aDia=t=>{const m=(t||"").trim().match(/^(\d{1,2})\/(\d{1,2})$/);if(!m)return null;const d=+m[1],mm=+m[2];if(mm<1||mm>12||d<1||d>[31,29,31,30,31,30,31,31,30,31,30,31][mm-1])return null;return String(mm).padStart(2,"0")+"-"+String(d).padStart(2,"0")};
 async function vDev(){
   if(!me.dev){$("view").innerHTML=`<h2>Desarrollador</h2><div class="card f"><input id="dC" type="password" placeholder="Código" autocomplete="off"><button class="btn p" id="dOk">Entrar</button><p class="err" id="dErr"></p></div>`;
-    $("dOk").onclick=async()=>{me.dev=$("dC").value.trim();try{await devApi("dev_cumples");LS("ccm-dev",me.dev);vDev()}catch(_){me.dev=null;$("dErr").textContent="Código incorrecto."}};return}
+    $("dOk").onclick=async()=>{me.dev=$("dC").value.trim();try{await devApi("dev_cumples");LS("ccm-dev",me.dev);$("devTag").hidden=false;toast("Modo desarrollador activado");vDev()}catch(_){me.dev=null;$("dErr").textContent="Código incorrecto."}};return}
   let xs=[];try{xs=(await devApi("dev_cumples"))||[]}catch(e){me.dev=null;LS("ccm-dev",null);vDev();return}
   xs.sort((a,b)=>a.dia.localeCompare(b.dia)||a.nombre.localeCompare(b.nombre));
   $("view").innerHTML=`<h2>Desarrollador · Cumpleaños</h2>
@@ -647,7 +675,7 @@ async function vDev(){
     try{await devApi("dev_guardar_cumple",{p_nombre:n,p_dia:d,p_antes:$("dAn").value||null});toast("Cumpleaños guardado");await cargarCumplesHoy();vDev()}catch(e){$("dErr").textContent=e.message}};
   $("view").querySelectorAll("[data-ded]").forEach(b=>b.onclick=()=>{$("dTit").textContent="Editar cumpleaños";$("dNo").value=b.dataset.ded;$("dAn").value=b.dataset.ded;const[m,d]=b.dataset.dia.split("-");$("dDi").value=d+"/"+m;window.scrollTo(0,0)});
   $("view").querySelectorAll("[data-dbo]").forEach(b=>b.onclick=async()=>{if(!confirmar("¿Borrar el cumpleaños de "+b.dataset.dbo+"?"))return;try{await devApi("dev_borrar_cumple",{p_nombre:b.dataset.dbo});toast("Borrado");await cargarCumplesHoy();vDev()}catch(e){toast(e.message)}});
-  $("dSal").onclick=()=>{me.dev=null;LS("ccm-dev",null);location.hash="#ajustes"};
+  $("dSal").onclick=()=>{me.dev=null;LS("ccm-dev",null);$("devTag").hidden=true;toast("Has salido del modo desarrollador");location.hash="#ajustes"};
 }
 
 /* ---------- acciones ---------- */

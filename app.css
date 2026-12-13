@@ -161,3 +161,7 @@ canvas.prof{width:100%;height:70px;display:block}
 .aqui{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-bottom:12px}
 .aqui button{border:1px solid var(--line);background:#fff;border-radius:14px;padding:12px 8px;font:inherit;font-size:14px;font-weight:600;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer}
 .aqui span{font-size:26px}
+
+.devtag{background:#1a1d1a;color:#ffd54f;font-weight:800;font-size:12px;letter-spacing:1px;padding:5px 9px;border-radius:10px;text-decoration:none}
+.devon{display:block;text-align:center;margin-top:22px;background:#1a1d1a;color:#ffd54f;border-radius:14px;padding:12px;font-weight:700;text-decoration:none}
+.aquimk{font-size:36px;line-height:40px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
