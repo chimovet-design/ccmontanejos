@@ -1,0 +1,589 @@
+{
+/* ===== Club Ciclista Montanejos · app ===== */
+const CFG=window.CCM||{};
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safeUrl=u=>/^https:\/\//.test(u||"")?u:"";
+const LS=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k)||"";if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(_){return ""}};
+const hoyISO=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")};
+const isoOf=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");
+const parseD=f=>{const[y,m,d]=f.split("-").map(Number);return new Date(y,m-1,d)};
+const fDia=f=>{const s=parseD(f).toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"short"});return s[0].toUpperCase()+s.slice(1)};
+const DIAS=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
+const MOD={Carretera:{c:"#72b43a",logo:"logo-carretera.png"},"Montaña":{c:"#c62828",logo:"logo-btt.png"},"e-MTB":{c:"#2e7d32",logo:"logo-emtb.png"}};
+const MONTANEJOS=[40.0683,-0.5227];
+const MATERIAL=["Herramienta","Cámaras","Botiquín","Bomba","Luces","Cadena/eslabón"];
+const ZONAS={batida:"Batida de caza",obras:"Obras",cortada:"Pista o carretera cortada",perros:"Perros sueltos",gravilla:"Gravilla / firme malo",otro:"Otro aviso"};
+const toast=t=>{const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2600)};
+
+/* ---------- sesión ---------- */
+let me={device:LS("ccm-device"),nombre:LS("ccm-nombre"),club:LS("ccm-club"),junta:LS("ccm-junta")};
+if(!me.device){me.device="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);LS("ccm-device",me.device)}
+const H=(extra)=>Object.assign({apikey:CFG.key,"Content-Type":"application/json","x-club":me.club,"x-device":me.device},me.junta?{"x-junta":me.junta}:{},extra||{});
+async function api(path,opt={}){
+  const r=await fetch(CFG.url+"/rest/v1/"+path,{method:opt.method||"GET",headers:H(opt.prefer?{Prefer:opt.prefer}:{}),body:opt.body?JSON.stringify(opt.body):undefined});
+  if(!r.ok){let t="";try{t=(await r.json()).message}catch(_){}throw new Error(t||("Error "+r.status))}
+  if(r.status===204)return null;const tx=await r.text();return tx?JSON.parse(tx):null;
+}
+const ins=(t,row)=>api(t,{method:"POST",body:Object.assign({device:me.device},row),prefer:"return=representation"});
+const ups=(t,row)=>api(t,{method:"POST",body:Object.assign({device:me.device},row),prefer:"resolution=merge-duplicates,return=representation"});
+const upd=(t,id,row,key="id")=>api(t+"?"+key+"=eq."+encodeURIComponent(id),{method:"PATCH",body:row,prefer:"return=representation"});
+const del=(t,id,key="id")=>api(t+"?"+key+"=eq."+encodeURIComponent(id),{method:"DELETE"});
+async function subir(bucket,blob,ext,type){
+  const path=hoyISO()+"/"+Date.now().toString(36)+Math.random().toString(36).slice(2,7)+"."+ext;
+  const r=await fetch(CFG.url+"/storage/v1/object/"+bucket+"/"+path,{method:"POST",headers:{apikey:CFG.key,Authorization:"Bearer "+CFG.key,"Content-Type":type},body:blob});
+  if(!r.ok)throw new Error("No se pudo subir el archivo");
+  return CFG.url+"/storage/v1/object/public/"+bucket+"/"+path;
+}
+function reducir(file,max=1600,q=.82){return new Promise((ok,ko)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext("2d").drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):ko(new Error("foto")),"image/jpeg",q)};i.onerror=()=>ko(new Error("No se pudo leer la foto"));i.src=u})}
+const puedo=row=>row&&(row.device===me.device||!!me.junta);
+
+/* ---------- datos ---------- */
+const T=["salidas","asistencias","bares","resenas","rutas","fijas","avisos","zonas","fuentes","votaciones","votos","eventos","evento_apuntados","pedidos","pedido_lineas","socios","fotos","comentarios","listas","lista_apuntados"];
+const D={};T.forEach(t=>D[t]=[]);
+async function cargar(){
+  const res=await Promise.all(T.map(t=>api(t+"?select=*").catch(()=>[])));
+  T.forEach((t,i)=>D[t]=res[i]||[]);
+  await materializarFijas();
+}
+async function recargar(...ts){const res=await Promise.all(ts.map(t=>api(t+"?select=*").catch(()=>null)));ts.forEach((t,i)=>{if(res[i])D[t]=res[i]});route()}
+const bar=id=>D.bares.find(b=>b.id===id);
+const ruta=id=>D.rutas.find(r=>r.id===id);
+const nota=b=>{const rs=D.resenas.filter(r=>r.bar_id===b.id);if(!rs.length)return null;const v=rs.map(r=>[r.almuerzo,r.precio,r.trato,r.bicis].filter(Boolean)).flat();return v.length?v.reduce((a,c)=>a+c,0)/v.length:null};
+const fmtN=n=>n==null?"—":n.toFixed(1).replace(".",",");
+const asis=id=>D.asistencias.filter(a=>a.salida_id===id);
+const proximas=()=>D.salidas.filter(s=>s.fecha>=hoyISO()).sort((a,b)=>(a.fecha+(a.hora||"")).localeCompare(b.fecha+(b.hora||"")));
+const pasadas=()=>D.salidas.filter(s=>s.fecha<hoyISO()&&s.estado!=="cancelada");
+
+/* salidas fijas: crea las de los próximos 14 días */
+async function materializarFijas(){
+  const nuevas=[];const hoy=new Date();
+  for(const f of D.fijas.filter(f=>f.activa!==false)){
+    for(let i=0;i<14;i++){const d=new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()+i);if(d.getDay()!==Number(f.dia_semana))continue;
+      const id="fija-"+f.id+"-"+isoOf(d).replace(/-/g,"");if(D.salidas.some(s=>s.id===id))continue;
+      const r=ruta(f.ruta_id);
+      nuevas.push({id,fecha:isoOf(d),hora:f.hora||"08:00",modalidad:f.modalidad||r?.modalidad||"Carretera",titulo:r?.nombre||f.nombre,ruta_id:f.ruta_id||null,punto:f.punto||"Pl. España, Montanejos",km:r?.km||null,desnivel:r?.desnivel||null,gpx_url:r?.gpx_url||null,enlace:r?.enlace||null,almuerzo_id:r?.almuerzo_id||null,fija_id:f.id,device:f.device,autor:f.autor,avisada:true});}
+  }
+  if(!nuevas.length)return;
+  try{const r=await fetch(CFG.url+"/rest/v1/salidas",{method:"POST",headers:H({Prefer:"resolution=ignore-duplicates,return=representation"}),body:JSON.stringify(nuevas.map(n=>({...n,device:me.device})))});if(r.ok){const j=await r.json();D.salidas.push(...j)}}catch(_){}
+}
+
+/* ---------- tiempo (Open-Meteo, sin clave) ---------- */
+const WX={};
+async function tiempo(s){
+  const lat=s.lat||MONTANEJOS[0],lon=s.lon||MONTANEJOS[1],k=lat.toFixed(2)+","+lon.toFixed(2);
+  if(!WX[k])WX[k]=fetch(`https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lon}&hourly=temperature_2m,precipitation_probability,wind_speed_10m,weather_code&timezone=Europe%2FMadrid&forecast_days=16`).then(r=>r.json()).catch(()=>null);
+  const j=await WX[k];if(!j?.hourly)return null;
+  const h=(s.hora||"08:00").slice(0,2);const i=j.hourly.time.indexOf(s.fecha+"T"+h+":00");if(i<0)return null;
+  return{t:Math.round(j.hourly.temperature_2m[i]),p:j.hourly.precipitation_probability[i],v:Math.round(j.hourly.wind_speed_10m[i])};
+}
+
+/* ---------- GPX ---------- */
+const GPX={};
+async function gpx(url){
+  if(!url)return null;if(!GPX[url])GPX[url]=fetch(url).then(r=>r.text()).then(t=>{
+    const doc=new DOMParser().parseFromString(t,"application/xml");
+    const pts=[...doc.querySelectorAll("trkpt,rtept")].map(p=>[+p.getAttribute("lat"),+p.getAttribute("lon"),+(p.querySelector("ele")?.textContent||0)]);
+    let km=0,up=0;for(let i=1;i<pts.length;i++){km+=dist(pts[i-1],pts[i]);const de=pts[i][2]-pts[i-1][2];if(de>0)up+=de}
+    return{pts,km,up:Math.round(up)}}).catch(()=>null);
+  return GPX[url];
+}
+function dist(a,b){const R=6371,r=Math.PI/180,dl=(b[0]-a[0])*r,dn=(b[1]-a[1])*r,x=Math.sin(dl/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dn/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function perfil(cv,pts){
+  const w=cv.clientWidth,h=70;cv.width=w*2;cv.height=h*2;const x=cv.getContext("2d");x.scale(2,2);
+  const e=pts.map(p=>p[2]);const mn=Math.min(...e),mx=Math.max(...e)||1;x.beginPath();x.moveTo(0,h);
+  pts.forEach((p,i)=>x.lineTo(i/(pts.length-1)*w,h-4-(p[2]-mn)/((mx-mn)||1)*(h-14)));x.lineTo(w,h);x.closePath();x.fillStyle="#cfe5b8";x.fill();
+  x.fillStyle="#55604c";x.font="11px Ubuntu,sans-serif";x.fillText(Math.round(mx)+" m",4,12);
+}
+
+/* ---------- mapas ---------- */
+let mapa=null;
+function nuevoMapa(el,center,z){if(!window.L)return null;const m=L.map(el,{zoomControl:true,attributionControl:true}).setView(center||MONTANEJOS,z||11);L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:18,attribution:"© OpenStreetMap"}).addTo(m);return m}
+const pin=(c,t)=>L.divIcon({className:"",html:`<div style="background:${c};color:#fff;border-radius:14px;padding:3px 7px;font:700 12px Ubuntu,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap">${t}</div>`,iconSize:null});
+
+/* ---------- navegación ---------- */
+function route(){
+  const h=(location.hash||"#salidas").slice(1);const[v,id]=h.split(/-(.+)/);
+  document.querySelectorAll(".tabs a").forEach(a=>a.classList.toggle("on",a.dataset.t===v||(v==="salida"&&a.dataset.t==="salidas")||(v==="bar"&&a.dataset.t==="bares")));
+  if(mapa){mapa.remove();mapa=null}
+  const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes}[v]||vSalidas;
+  $("view").innerHTML="";fn(id);window.scrollTo(0,0);
+}
+window.addEventListener("hashchange",route);
+
+/* ---------- vistas: salidas ---------- */
+let filtroMod="Todas";
+function badge(mod,size=46){const m=MOD[mod]||MOD.Carretera;return `<div class="badge" style="width:${size}px;height:${size}px"><img src="${m.logo}" alt="${esc(mod)}"></div>`}
+function vSalidas(){
+  const pr=proximas().filter(s=>filtroMod==="Todas"||s.modalidad===filtroMod);
+  const next=pr.find(s=>s.estado!=="cancelada");
+  let h="";
+  const avisosZona=D.zonas.filter(z=>!z.caduca||z.caduca>=hoyISO());
+  if(avisosZona.length)h+=`<div class="aviso"><b>Avisos de zona:</b> ${avisosZona.slice(0,2).map(z=>esc(ZONAS[z.tipo]||z.tipo)+(z.texto?" · "+esc(z.texto):"")).join(" — ")} <a href="#mapa">ver mapa</a></div>`;
+  const ch=cumpleHoy();if(ch.length)h+=`<div class="card" style="background:#fff6e0">🎂 <b>Hoy es el cumpleaños de ${ch.map(x=>esc(x.nombre)).join(" y ")}</b>. ¡Felicidades!</div>`;
+  if(!LS("ccm-push"))h+=`<div class="card" style="background:#eaf4df"><b>Activa los avisos de salidas</b><div class="muted">Para enterarte cuando alguien programa una salida.</div><div class="btns" style="margin-top:8px"><a class="btn p" href="#avisosapp" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Cómo activarlos</a></div></div>`;
+  if(next){const b=bar(next.almuerzo_id),c=bar(next.cerveza_id),va=asis(next.id).filter(a=>a.estado==="voy").length,m=MOD[next.modalidad]||MOD.Carretera;
+    h+=`<div class="lbl">Próxima salida</div><div class="hero" data-go="#salida-${esc(next.id)}"><div class="hd" style="background:${m.c}">${badge(next.modalidad)}<div class="grow"><div style="font-size:12px;opacity:.9">${esc(next.modalidad)} · ${esc(fDia(next.fecha))} · ${esc(next.hora||"")}</div><div style="font-size:21px;font-weight:700">${esc(next.titulo)}</div></div></div>
+    <div class="stats"><div><b>${next.km?esc(next.km)+" km":"—"}</b><span>distancia</span></div><div><b>${next.desnivel?esc(next.desnivel)+" m":"—"}</b><span>desnivel</span></div><div><b id="wxN">…</b><span id="wxN2">tiempo</span></div></div>
+    <div style="padding:0 16px 14px;font-size:14px">${b?`Almuerzo en <b>${esc(b.nombre)}</b>, ${esc(b.pueblo||"")}`:next.almuerzo_txt?`Almuerzo: ${esc(next.almuerzo_txt)}`:"Almuerzo por decidir"}${c?`<br>Cerveza en <b>${esc(c.nombre)}</b>`:""}${!next.gpx_url&&!next.enlace&&!next.ruta_id?`<br><span class="av">A la aventura</span>`:""}<br><span class="muted">${va} van</span></div></div>`;
+    tiempo(next).then(w=>{if(w&&$("wxN")){$("wxN").textContent=w.t+" °C";$("wxN2").textContent=w.p+" % lluvia"}else if($("wxN")){$("wxN").textContent="—"}});
+  }
+  h+=`<div class="chips" role="toolbar">${["Todas","Carretera","Montaña","e-MTB"].map(m=>`<button class="chip ${m===filtroMod?"on":""}" data-mod="${m}">${m}</button>`).join("")}</div><div class="lbl">Calendario</div>`;
+  const rest=pr.filter(s=>s!==next);
+  h+=rest.length?rest.map(itemSalida).join(""):(next?"":`<div class="empty">No hay salidas programadas. Pulsa + para crear la primera.</div>`);
+  h+=`<div class="btns" style="margin-top:6px"><a class="btn" href="#rutas" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Rutas del club</a><a class="btn" href="#fijas" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Salidas fijas</a></div>`;
+  const pas=pasadas().sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,10);
+  if(pas.length)h+=`<div class="lbl">Últimas salidas</div>`+pas.map(itemSalida).join("");
+  $("view").innerHTML=h+`<button class="fab" data-act="nueva" aria-label="Nueva salida">+</button>`;
+}
+function itemSalida(s){const va=asis(s.id).filter(a=>a.estado==="voy").length,b=bar(s.almuerzo_id);
+  return `<div class="item ${s.estado==="cancelada"?"canc":""}" data-go="#salida-${esc(s.id)}">${badge(s.modalidad,48)}<div class="grow"><div class="t">${esc(s.titulo)}</div><div class="muted">${esc(fDia(s.fecha))} · ${esc(s.hora||"")}${s.km?" · "+esc(s.km)+" km":""} · ${b?esc(b.nombre):(!s.gpx_url&&!s.enlace&&!s.ruta_id?"A la aventura":"almuerzo por decidir")}</div></div><div style="font-size:12px;font-weight:700;color:var(--gd)">${s.estado==="cancelada"?"Cancelada":va+" van"}</div></div>`}
+
+function vSalida(id){
+  const s=D.salidas.find(x=>x.id===id);if(!s){$("view").innerHTML=`<div class="empty">Esta salida ya no existe. <a href="#salidas">Volver</a></div>`;return}
+  const m=MOD[s.modalidad]||MOD.Carretera,b=bar(s.almuerzo_id),c=bar(s.cerveza_id),r=ruta(s.ruta_id),as=asis(s.id),mia=as.find(a=>a.device===me.device);
+  const voy=as.filter(a=>a.estado==="voy"),qz=as.filter(a=>a.estado==="quizas");
+  const coches=voy.filter(a=>a.coche),plz=coches.reduce((n,a)=>n+(a.plazas_coche||0),0);
+  const vot=D.votaciones.find(v=>v.salida_id===s.id);
+  let h=`<div class="hero" style="cursor:default"><div class="hd" style="background:${m.c}">${badge(s.modalidad,58)}<div class="grow"><div style="font-size:12px;opacity:.9">${esc(s.modalidad)}${r?" · Ruta del club":""}${s.fija_id?" · Salida fija":""}</div><div style="font-size:24px;font-weight:700;line-height:1.1">${esc(s.titulo)}</div><div style="font-size:13px">${esc(fDia(s.fecha))} · ${esc(s.hora||"")} · ${esc(s.punto||"")}</div></div></div>
+  ${s.estado==="cancelada"?`<div class="aviso" style="margin:12px">Salida cancelada</div>`:""}
+  <div class="stats"><div><b>${s.km?esc(s.km)+" km":"—"}</b><span>distancia</span></div><div><b>${s.desnivel?esc(s.desnivel)+" m":"—"}</b><span>desnivel</span></div><div><b>${esc(s.nivel||"—")}</b><span>${s.ritmo?esc(s.ritmo):"nivel"}</span></div></div></div>`;
+  h+=`<div class="card"><div class="wx" id="wx"><div class="muted">Cargando el tiempo…</div></div></div>`;
+  if(s.gpx_url||s.lat)h+=`<div class="card" style="padding:8px"><div class="map" id="mapS"></div><canvas class="prof" id="prof"></canvas></div>`;
+  else if(!s.enlace)h+=`<div class="card"><span class="av">A la aventura</span><div class="muted">Sin ruta fijada. Se puede añadir el GPX después de la salida.</div></div>`;
+  const links=[];if(s.gpx_url)links.push(`<a class="btn sm" href="${esc(safeUrl(s.gpx_url))}" download>Descargar GPX</a>`);if(safeUrl(s.enlace))links.push(`<a class="btn sm" href="${esc(s.enlace)}" target="_blank" rel="noopener">${/strava/.test(s.enlace)?"Abrir en Strava":"Ver ruta"}</a>`);if(safeUrl(s.livetrack))links.push(`<a class="btn sm d" href="${esc(s.livetrack)}" target="_blank" rel="noopener">Seguimiento en vivo</a>`);
+  if(links.length)h+=`<div class="btns" style="margin-bottom:12px">${links.join("")}</div>`;
+  h+=`<div class="card"><h3 style="margin-bottom:8px">El día</h3><div class="tl">
+   <div><div class="dot"><i style="background:#161a14"></i><u></u></div><div class="tx"><b>${esc(s.hora||"")} · Salida</b><div class="muted">${esc(s.punto||"Montanejos")}</div></div></div>
+   <div><div class="dot"><i style="background:${m.c}"></i><u></u></div><div class="tx"><b>Almuerzo${b?" en "+esc(b.nombre):""}</b><div class="muted">${b?esc(b.pueblo||"")+" · "+(nota(b)?fmtN(nota(b))+" ★ del club":"sin valorar")+(b.tel?` · <a href="tel:${esc(b.tel.replace(/\s/g,""))}">${esc(b.tel)}</a>`:""):esc(s.almuerzo_txt||"Por decidir")}</div>${b?`<a href="#bar-${esc(b.id)}" style="font-size:13px">Ver bar y valorar</a>`:""}</div></div>
+   <div><div class="dot"><i style="background:#e8a317"></i></div><div><b>Cerveza al acabar${c?" en "+esc(c.nombre):""}</b><div class="muted">${c?esc(c.pueblo||""):"Por decidir"}</div></div></div></div></div>`;
+  if(b||s.almuerzo_txt)h+=htmlListaAlm("sal-"+s.id,b,s);
+  if(vot)h+=htmlVotacion(vot);
+  h+=`<div class="card"><div class="row sp"><h3>Van ${voy.length}${qz.length?" · quizá "+qz.length:""}</h3><span class="muted">${coches.length?coches.length+" coche"+(coches.length>1?"s":"")+" · "+plz+" plazas":""}${s.plazas?" · máx. "+esc(s.plazas):""}</span></div>
+   <div class="ppl" style="margin-top:10px">${voy.map(a=>`<span>${esc(a.nombre)}${a.coche?" 🚗":""}${a.material?" · "+esc(a.material):""}</span>`).join("")}${qz.map(a=>`<span class="q">${esc(a.nombre)} (quizá)</span>`).join("")}${!voy.length&&!qz.length?`<span class="n">Nadie apuntado todavía</span>`:""}</div>
+   ${s.estado!=="cancelada"?`<div class="btns" style="margin-top:12px"><button class="btn ${mia?.estado==="voy"?"p":""}" data-asis="voy">Voy</button><button class="btn ${mia?.estado==="quizas"?"p":""}" data-asis="quizas">Quizá</button><button class="btn ${mia?.estado==="no"?"p":""}" data-asis="no">No voy</button></div>
+   ${mia?.estado==="voy"?`<div class="btns" style="margin-top:8px"><button class="btn sm" data-act="coche">${mia.coche?"Llevo coche ("+(mia.plazas_coche||0)+" plazas)":"¿Llevas coche?"}</button><button class="btn sm" data-act="material">${mia.material?"Llevo: "+esc(mia.material):"¿Qué material llevas?"}</button></div>`:""}`:""}</div>`;
+  if(s.fecha<=hoyISO()&&s.estado!=="cancelada")h+=htmlResumen(s,voy);
+  if(s.notas)h+=`<div class="card"><h3>Notas</h3><p style="margin:6px 0 0;white-space:pre-wrap">${esc(s.notas)}</p></div>`;
+  const fs=D.fotos.filter(f=>f.salida_id===s.id);
+  h+=`<div class="card"><div class="row sp"><h3>Fotos ${fs.length?"· "+fs.length:""}</h3><label class="btn sm" style="display:flex;align-items:center">Subir<input type="file" accept="image/*" multiple hidden data-fotos="${esc(s.id)}"></label></div>${fs.length?`<div class="gal" style="margin-top:10px">${fs.map(f=>`<button data-src="${esc(f.url)}" aria-label="Ver foto"><img loading="lazy" src="${esc(f.url)}" alt=""></button>`).join("")}</div>`:""}</div>`;
+  const cs=D.comentarios.filter(x=>x.salida_id===s.id&&!/^\[(inc|ane)\]/.test(x.texto)).sort((a,b)=>a.creado.localeCompare(b.creado));
+  h+=`<div class="card"><h3>Comentarios</h3>${cs.map(x=>`<div class="cm"><b>${esc(x.autor)}:</b> ${esc(x.texto)} ${puedo(x)?`<button class="btn sm" style="min-height:28px;padding:0 8px" data-delc="${esc(x.id)}" aria-label="Borrar comentario">×</button>`:""}</div>`).join("")}<form class="row" id="fCom" style="margin-top:8px"><input id="tCom" class="grow" maxlength="500" placeholder="Escribe un comentario" style="padding:11px;border:1px solid var(--line);border-radius:10px;font-size:16px"><button class="btn p">Enviar</button></form></div>`;
+  h+=`<div class="btns"><button class="btn" data-act="ics">Añadir al calendario</button><button class="btn" data-act="wa">Compartir por WhatsApp</button></div>`;
+  if(puedo(s))h+=`<div class="btns" style="margin-top:8px"><button class="btn" data-act="editar">Editar</button>${s.estado!=="cancelada"?`<button class="btn r" data-act="cancelar">Cancelar salida</button>`:`<button class="btn" data-act="reactivar">Reactivar</button>`}<button class="btn r" data-act="borrar">Borrar</button></div>`;
+  $("view").innerHTML=h;$("view").dataset.sid=s.id;
+  tiempo(s).then(w=>{const e=$("wx");if(!e)return;e.innerHTML=w?`<div><b>${w.t} °C</b>a las ${esc(s.hora||"8:00")}</div><div><b>${w.p} %</b>lluvia</div><div><b>${w.v} km/h</b>viento</div>`:`<div class="muted">La previsión aparece unos 15 días antes de la salida.</div>`});
+  if(s.gpx_url||s.lat){mapa=nuevoMapa($("mapS"),[s.lat||MONTANEJOS[0],s.lon||MONTANEJOS[1]],12);
+    if(s.gpx_url)gpx(s.gpx_url).then(g=>{if(!g||!g.pts.length||!mapa)return;const ln=L.polyline(g.pts.map(p=>[p[0],p[1]]),{color:m.c,weight:4}).addTo(mapa);mapa.fitBounds(ln.getBounds(),{padding:[16,16]});L.marker(g.pts[0].slice(0,2),{icon:pin("#161a14","Salida")}).addTo(mapa);perfil($("prof"),g.pts)});
+    [b,c].filter(x=>x&&x.lat).forEach(x=>L.marker([x.lat,x.lon],{icon:pin(x.tipo==="cerveza"?"#e8a317":m.c,x.tipo==="cerveza"?"Cerveza":"Almuerzo")}).addTo(mapa));
+  }
+}
+function htmlVotacion(v){const vs=D.votos.filter(x=>x.votacion_id===v.id),tot=vs.length||1,mio=vs.find(x=>x.device===me.device);
+  return `<div class="card vote"><h3 style="margin-bottom:8px">${esc(v.pregunta)}</h3>${(v.opciones||[]).map((o,i)=>{const n=vs.filter(x=>x.opcion===i).length;return `<button class="btn" data-voto="${esc(v.id)}:${i}"><span class="bar" style="width:${Math.round(n/tot*100)}%"></span><span>${mio?.opcion===i?"✓ ":""}${esc(o)}</span><b>${n}</b></button>`}).join("")}<div class="muted">${vs.length} votos${v.cierra?" · cierra el "+esc(fDia(v.cierra)):""}</div></div>`}
+
+/* ---------- formulario de salida ---------- */
+let F={};
+function formSalida(s){
+  F={mod:s?.modalidad||"Carretera",gpx:s?.gpx_url||null,id:s?.id||null};
+  const rutas=D.rutas.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  const al=D.bares.filter(b=>b.tipo!=="cerveza").sort((a,b)=>a.nombre.localeCompare(b.nombre)),ce=D.bares.filter(b=>b.tipo==="cerveza");
+  $("pane").innerHTML=`<h2>${s?"Editar salida":"Nueva salida"}</h2><form class="f" id="fSal">
+  <div class="seg" id="segMod">${Object.keys(MOD).map(k=>`<button type="button" data-m="${k}" class="${k===F.mod?"on":""}"><img src="${MOD[k].logo}" alt="">${k}</button>`).join("")}</div>
+  <label>Ruta del club (opcional)<select id="sRuta"><option value="">— Ninguna / ruta nueva —</option>${rutas.map(r=>`<option value="${esc(r.id)}" ${s?.ruta_id===r.id?"selected":""}>${esc(r.nombre)}</option>`).join("")}</select></label>
+  <label>Nombre de la salida<input id="sTit" required maxlength="80" value="${esc(s?.titulo||"")}" placeholder="La O, Pistas del Mijares…"></label>
+  <div class="two"><label>Día<input type="date" id="sFec" required value="${esc(s?.fecha||hoyISO())}"></label><label>Hora<input type="time" id="sHor" value="${esc(s?.hora||"08:00")}"></label></div>
+  <label>Punto de salida<input id="sPun" maxlength="100" value="${esc(s?.punto||"Pl. España, Montanejos")}"></label>
+  <div class="two"><label>Km<input id="sKm" type="number" inputmode="decimal" value="${esc(s?.km||"")}"></label><label>Desnivel (m)<input id="sDes" type="number" inputmode="numeric" value="${esc(s?.desnivel||"")}"></label></div>
+  <div class="two"><label>Nivel<select id="sNiv">${["","Suave","Medio","Duro"].map(n=>`<option ${s?.nivel===n?"selected":""}>${n}</option>`).join("")}</select></label><label>Ritmo<input id="sRit" maxlength="40" value="${esc(s?.ritmo||"")}" placeholder="25 km/h, tranquilo…"></label></div>
+  <label>Ruta en GPX (desde Strava, Wikiloc, Garmin…)<input type="file" id="sGpx" accept=".gpx,application/gpx+xml,application/xml,text/xml"></label>
+  <div class="muted" id="gpxInfo">${F.gpx?"Ya tiene GPX. Sube otro para cambiarlo.":"Sin GPX: la salida saldrá como «A la aventura»."}</div>
+  <label>Enlace de la ruta (Strava, Wikiloc, Komoot…)<input id="sEnl" type="url" maxlength="300" value="${esc(s?.enlace||"")}" placeholder="https://www.strava.com/routes/…"></label>
+  <label>Almuerzo<select id="sAlm"><option value="">Por decidir</option>${al.map(b=>`<option value="${esc(b.id)}" ${s?.almuerzo_id===b.id?"selected":""}>${esc(b.nombre)} · ${esc(b.pueblo||"")}${nota(b)?" · "+fmtN(nota(b))+"★":""}</option>`).join("")}</select></label>
+  <button type="button" class="btn" id="bRec">Recomiéndame un almuerzo</button><div id="recs"></div>
+  <label>Cerveza al acabar<select id="sCer"><option value="">Por decidir</option>${ce.map(b=>`<option value="${esc(b.id)}" ${s?.cerveza_id===b.id?"selected":""}>${esc(b.nombre)}</option>`).join("")}</select></label>
+  <label>Enlace de seguimiento en vivo (Garmin LiveTrack, Strava Beacon)<input id="sLiv" type="url" maxlength="300" value="${esc(s?.livetrack||"")}"></label>
+  <div class="two"><label>Plazas máx. (opcional)<input id="sPlz" type="number" inputmode="numeric" value="${esc(s?.plazas||"")}"></label><span></span></div>
+  <label>Notas<textarea id="sNot" maxlength="1000">${esc(s?.notas||"")}</textarea></label>
+  ${s?"":`<label>Votación (opcional): pregunta y opciones separadas por comas<input id="sVotQ" maxlength="100" placeholder="¿Dónde almorzamos?"><input id="sVotO" maxlength="200" placeholder="Bar Traga, Bar La Puebla"></label>`}
+  <p class="err" id="sErr"></p><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="sOk">${s?"Guardar":"Publicar y avisar"}</button></div></form>`;
+  $("sheet").classList.add("on");
+  $("segMod").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.mod=b.dataset.m;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x===b))};
+  $("sRuta").onchange=()=>{const r=ruta($("sRuta").value);if(!r)return;$("sTit").value=r.nombre;if(r.km)$("sKm").value=r.km;if(r.desnivel)$("sDes").value=r.desnivel;if(r.almuerzo_id)$("sAlm").value=r.almuerzo_id;if(r.enlace)$("sEnl").value=r.enlace;if(r.gpx_url){F.gpx=r.gpx_url;$("gpxInfo").textContent="GPX de la ruta del club."}if(r.modalidad&&MOD[r.modalidad]){F.mod=r.modalidad;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x.dataset.m===F.mod))}};
+  $("sGpx").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("gpxInfo").textContent="Subiendo GPX…";try{F.gpx=await subir("gpx",f,"gpx","application/gpx+xml");const g=await gpx(F.gpx);if(g){if(!$("sKm").value)$("sKm").value=g.km.toFixed(0);if(!$("sDes").value)$("sDes").value=g.up;F.lat=g.pts[0]?.[0];F.lon=g.pts[0]?.[1]}$("gpxInfo").textContent=g?`GPX cargado: ${g.km.toFixed(1)} km y ${g.up} m de desnivel.`:"GPX subido."}catch(err){$("gpxInfo").textContent=err.message}};
+  $("bRec").onclick=async()=>{const g=F.gpx?await gpx(F.gpx):null;const list=recomendar(F.mod,g);$("recs").innerHTML=list.length?list.map(x=>`<button type="button" class="btn sm" style="width:100%;margin-bottom:6px;justify-content:space-between;display:flex;align-items:center" data-rec="${esc(x.b.id)}"><span>${esc(x.b.nombre)} · ${esc(x.b.pueblo||"")}</span><b>${x.n?fmtN(x.n)+"★":"nuevo"}${x.cerca?" · en ruta":""}</b></button>`).join(""):`<div class="muted">No hay bares todavía.</div>`};
+  $("recs").onclick=e=>{const b=e.target.closest("[data-rec]");if(b){$("sAlm").value=b.dataset.rec;$("recs").innerHTML=""}};
+  $("fSal").onsubmit=async e=>{e.preventDefault();$("sOk").disabled=true;$("sErr").textContent="";
+    const row={modalidad:F.mod,ruta_id:$("sRuta").value||null,titulo:$("sTit").value.trim(),fecha:$("sFec").value,hora:$("sHor").value,punto:$("sPun").value.trim(),km:$("sKm").value||null,desnivel:$("sDes").value||null,nivel:$("sNiv").value||null,ritmo:$("sRit").value.trim()||null,gpx_url:F.gpx,enlace:safeUrl($("sEnl").value.trim())||null,almuerzo_id:$("sAlm").value||null,cerveza_id:$("sCer").value||null,livetrack:safeUrl($("sLiv").value.trim())||null,plazas:$("sPlz").value||null,notas:$("sNot").value.trim()||null};
+    if(F.lat){row.lat=F.lat;row.lon=F.lon}
+    try{let sid;
+      if(F.id){const old=D.salidas.find(x=>x.id===F.id);await upd("salidas",F.id,row);sid=F.id;const cambio=old.fecha!==row.fecha||old.hora!==row.hora||old.punto!==row.punto;if(cambio)avisar("cambio",sid)}
+      else{const [n]=await ins("salidas",{...row,autor:me.nombre});sid=n.id;
+        if($("sVotQ")?.value.trim()&&$("sVotO").value.includes(","))await ins("votaciones",{salida_id:sid,pregunta:$("sVotQ").value.trim(),opciones:$("sVotO").value.split(",").map(x=>x.trim()).filter(Boolean),autor:me.nombre});
+        await ins("asistencias",{id:sid+":"+me.device,salida_id:sid,nombre:me.nombre,estado:"voy"});
+        avisar("nueva",sid)}
+      cerrar();await recargar("salidas","votaciones","asistencias");location.hash="#salida-"+sid;toast(F.id?"Salida guardada":"Salida publicada. Se ha avisado al club.");
+    }catch(err){$("sErr").textContent="No se pudo guardar: "+err.message}$("sOk").disabled=false};
+}
+function recomendar(mod,g){
+  return D.bares.filter(b=>b.tipo!=="cerveza").map(b=>{const n=nota(b);let sc=(n??3.5);let cerca=false;
+    if(g&&b.lat){const d=Math.min(...g.pts.filter((_,i)=>i%5===0).map(p=>dist(p,[b.lat,b.lon])));if(d<2){sc+=1.5;cerca=true}else sc-=Math.min(2,d/15)}
+    if(b.modalidades&&!b.modalidades.includes(mod))sc-=1;
+    const ult=D.salidas.filter(s=>s.almuerzo_id===b.id&&s.fecha<hoyISO()).length;sc-=Math.min(.6,ult*.1);
+    return{b,n,sc,cerca}}).sort((a,b)=>b.sc-a.sc).slice(0,4);
+}
+
+
+/* ---------- listas del almuerzo ---------- */
+const telLimpio=t=>(t||"").replace(/[^\d+]/g,"");
+const waBar=t=>{const n=telLimpio(t).replace(/^\+?34/,"");return /^[67]\d{8}$/.test(n)?"https://wa.me/34"+n:null};
+function textoLista(l,b,ap){const tot=ap.reduce((n,a)=>n+(a.personas||1),0);return `Hola${b?", "+b.nombre:""}. Somos el Club Ciclista Montanejos.\nEl ${fDia(l.fecha)}${l.hora?" hacia las "+l.hora:""} vamos a almorzar ${tot} persona${tot===1?"":"s"}:\n`+ap.map(a=>`· ${a.autor}${(a.personas||1)>1?" (x"+a.personas+")":""}${a.pedido?": "+a.pedido:""}`).join("\n")+"\n¡Gracias!"}
+function htmlListaAlm(lid,b,s){
+  const l=D.listas.find(x=>x.id===lid)||{id:lid,fecha:s?.fecha,hora:null,cerrada:false};
+  const ap=D.lista_apuntados.filter(a=>a.lista_id===lid),mio=ap.find(a=>a.device===me.device),tot=ap.reduce((n,a)=>n+(a.personas||1),0);
+  const wa=b&&waBar(b.tel);
+  return `<div class="card"><div class="row sp"><h3>Lista del almuerzo · ${tot}</h3>${b?`<span class="muted">${esc(b.nombre)}</span>`:""}</div>
+  <div style="margin-top:8px">${ap.map(a=>`<div class="cm"><b>${esc(a.autor)}</b>${(a.personas||1)>1?" ×"+a.personas:""}${a.pedido?" · "+esc(a.pedido):""}</div>`).join("")||`<div class="muted">Nadie apuntado al almuerzo todavía.</div>`}</div>
+  ${l.cerrada?`<div class="muted" style="margin-top:6px">Lista cerrada.</div>`:`<div class="btns" style="margin-top:10px"><button class="btn ${mio?"p":""}" data-alm="${esc(lid)}">${mio?"Apuntado ✓ · cambiar":"Me apunto al almuerzo"}</button></div>`}
+  ${b?`<div class="btns" style="margin-top:8px">${b.tel?`<a class="btn sm" href="tel:${esc(telLimpio(b.tel))}">Llamar al bar · ${esc(b.tel)}</a>`:""}${wa&&ap.length?`<a class="btn sm" href="${wa}?text=${encodeURIComponent(textoLista(l,b,ap))}" target="_blank" rel="noopener">Enviar lista al bar</a>`:""}${ap.length?`<button class="btn sm" data-copialista="${esc(lid)}">Copiar lista</button>`:""}</div>`:""}</div>`;
+}
+function formAlm(lid){
+  const s=lid.startsWith("sal-")?D.salidas.find(x=>"sal-"+x.id===lid):null;const l=D.listas.find(x=>x.id===lid);
+  const mio=D.lista_apuntados.find(a=>a.lista_id===lid&&a.device===me.device);
+  $("pane").innerHTML=`<h2>Almuerzo</h2><form class="f" id="fAl"><label>¿Qué vas a tomar? (opcional)<input id="alP" maxlength="120" value="${esc(mio?.pedido||"")}" placeholder="Bocata de lomo con queso y caña"></label><label>Personas<input id="alN" type="number" min="1" max="20" value="${esc(mio?.personas||1)}"></label><div class="btns">${mio?`<button type="button" class="btn r" id="alQ">Me borro</button>`:""}<button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Guardar</button></div></form>`;$("sheet").classList.add("on");
+  if($("alQ"))$("alQ").onclick=async()=>{await del("lista_apuntados",lid+":"+me.device);cerrar();recargar("lista_apuntados")};
+  $("fAl").onsubmit=async e=>{e.preventDefault();try{
+    if(!l&&s)await api("listas",{method:"POST",body:{id:lid,salida_id:s.id,bar_id:s.almuerzo_id,titulo:"Almuerzo · "+s.titulo,fecha:s.fecha,device:me.device,autor:me.nombre},prefer:"resolution=ignore-duplicates"});
+    await ups("lista_apuntados",{id:lid+":"+me.device,lista_id:lid,pedido:$("alP").value.trim()||null,personas:+$("alN").value||1,autor:me.nombre});cerrar();await recargar("listas","lista_apuntados");toast("Apuntado al almuerzo")}catch(err){toast(err.message)}};
+}
+function vLista(id){const l=D.listas.find(x=>x.id===id);if(!l){location.hash="#bares";return}const b=bar(l.bar_id);
+  $("view").innerHTML=`<h2>${esc(l.titulo)}</h2><div class="card"><b>${esc(fDia(l.fecha))}${l.hora?" · "+esc(l.hora):""}</b><div class="muted">${b?esc(b.nombre)+" · "+esc(b.pueblo||""):""}</div>${l.notas?`<p style="margin:6px 0 0">${esc(l.notas)}</p>`:""}</div>${htmlListaAlm(id,b,null)}${puedo(l)?`<div class="btns"><button class="btn" data-cierra="${esc(id)}">${l.cerrada?"Reabrir lista":"Cerrar lista"}</button><button class="btn r" data-dellista="${esc(id)}">Borrar lista</button></div>`:""}`}
+function formLista(barId){const al=D.bares.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  $("pane").innerHTML=`<h2>Nueva lista de almuerzo</h2><form class="f" id="fLi"><label>Título<input id="liT" required maxlength="80" placeholder="Almuerzo del sábado"></label><label>Bar<select id="liB">${al.map(b=>`<option value="${esc(b.id)}" ${b.id===barId?"selected":""}>${esc(b.nombre)} · ${esc(b.pueblo||"")}</option>`).join("")}</select></label><div class="two"><label>Día<input type="date" id="liF" value="${hoyISO()}" required></label><label>Hora<input type="time" id="liH" value="10:30"></label></div><label>Notas<input id="liN" maxlength="200"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Crear lista</button></div></form>`;$("sheet").classList.add("on");
+  $("fLi").onsubmit=async e=>{e.preventDefault();try{const [n]=await ins("listas",{titulo:$("liT").value.trim(),bar_id:$("liB").value,fecha:$("liF").value,hora:$("liH").value,notas:$("liN").value.trim()||null,autor:me.nombre});cerrar();await recargar("listas");location.hash="#lista-"+n.id}catch(err){toast(err.message)}}}
+
+
+/* ---------- resumen de la salida ---------- */
+const TAGS={inc:["Incidencias","🔧"],ane:["Anécdotas y cosas graciosas","😂"]};
+function htmlResumen(s,voy){
+  const it=k=>D.comentarios.filter(x=>x.salida_id===s.id&&x.texto.startsWith("["+k+"]")).sort((a,b)=>a.creado.localeCompare(b.creado));
+  const fs=D.fotos.filter(f=>f.salida_id===s.id).length;
+  const lista=k=>{const xs=it(k);return xs.length?`<div style="margin-top:8px"><b>${TAGS[k][1]} ${TAGS[k][0]}</b>${xs.map(x=>`<div class="cm">${esc(x.texto.slice(5).trim())} <span class="muted">· ${esc(x.autor)}</span>${puedo(x)?` <button class="btn sm" style="min-height:28px;padding:0 8px" data-delc="${esc(x.id)}" aria-label="Borrar">×</button>`:""}</div>`).join("")}</div>`:""};
+  return `<div class="card" style="border:2px solid var(--g)"><div class="row sp"><h3>Resumen de la salida</h3>${puedo(s)?`<button class="btn sm" data-act="resumen">${s.cronica||s.km_real?"Editar":"Escribir resumen"}</button>`:""}</div>
+  ${s.km_real||s.desnivel_real?`<div class="stats" style="padding:10px 0 0"><div><b>${s.km_real?esc(s.km_real)+" km":"—"}</b><span>reales</span></div><div><b>${s.desnivel_real?esc(s.desnivel_real)+" m":"—"}</b><span>desnivel</span></div><div><b>${voy.length}</b><span>fuimos</span></div></div>`:""}
+  ${s.cronica?`<p style="white-space:pre-wrap;margin:8px 0 0">${esc(s.cronica)}</p>`:`<div class="muted" style="margin-top:6px">${voy.length} ciclistas · ${fs} fotos. ${puedo(s)?"Escribe cómo fue la salida.":"Quien organizó puede escribir la crónica."}</div>`}
+  ${lista("inc")}${lista("ane")}
+  ${safeUrl(s.actividad)?`<a class="btn sm" href="${esc(s.actividad)}" target="_blank" rel="noopener" style="margin-top:8px;display:inline-flex;align-items:center">Ver actividad en Strava</a>`:""}
+  <div class="btns" style="margin-top:10px"><button class="btn sm" data-tag="inc">+ Incidencia</button><button class="btn sm" data-tag="ane">+ Anécdota</button><button class="btn sm p" data-act="waresumen">Compartir resumen</button></div></div>`;
+}
+function formResumen(s){$("pane").innerHTML=`<h2>Resumen de la salida</h2><form class="f" id="fRe"><div class="two"><label>Km reales<input id="reK" type="number" step="0.1" value="${esc(s.km_real||s.km||"")}"></label><label>Desnivel real (m)<input id="reD" type="number" value="${esc(s.desnivel_real||s.desnivel||"")}"></label></div><label>Crónica<textarea id="reC" rows="5" maxlength="2000" placeholder="Cómo fue: el tiempo, el ritmo, el almuerzo…">${esc(s.cronica||"")}</textarea></label><label>Actividad de grupo en Strava (enlace)<input id="reA" type="url" value="${esc(s.actividad||"")}" placeholder="https://www.strava.com/activities/…"></label><label>GPX real de la salida (opcional)<input type="file" id="reG" accept=".gpx,application/gpx+xml,application/xml,text/xml"></label><div class="muted" id="reGi"></div><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Guardar</button></div></form>`;$("sheet").classList.add("on");
+  let g2=null;$("reG").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("reGi").textContent="Subiendo…";try{g2=await subir("gpx",f,"gpx","application/gpx+xml");const g=await gpx(g2);if(g){$("reK").value=g.km.toFixed(1);$("reD").value=g.up}$("reGi").textContent="GPX cargado."}catch(err){$("reGi").textContent=err.message}};
+  $("fRe").onsubmit=async e=>{e.preventDefault();const row={km_real:$("reK").value||null,desnivel_real:$("reD").value||null,cronica:$("reC").value.trim()||null,actividad:safeUrl($("reA").value.trim())||null};if(g2)row.gpx_url=g2;try{await upd("salidas",s.id,row);cerrar();recargar("salidas");toast("Resumen guardado")}catch(err){toast(err.message)}}}
+function formTag(k,sid){$("pane").innerHTML=`<h2>${TAGS[k][1]} ${k==="inc"?"Nueva incidencia":"Nueva anécdota"}</h2><form class="f" id="fTg"><textarea id="tgT" rows="3" maxlength="400" required placeholder="${k==="inc"?"Pinchazo de Vicent en la bajada de Ragudo…":"Pepe se equivocó de cruce y acabó en Teruel…"}"></textarea><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Añadir</button></div></form>`;$("sheet").classList.add("on");
+  $("fTg").onsubmit=async e=>{e.preventDefault();try{await ins("comentarios",{salida_id:sid,texto:"["+k+"] "+$("tgT").value.trim(),autor:me.nombre});cerrar();recargar("comentarios")}catch(err){toast(err.message)}}}
+function textoResumen(s){const voy=asis(s.id).filter(a=>a.estado==="voy"),b=bar(s.almuerzo_id);const it=k=>D.comentarios.filter(x=>x.salida_id===s.id&&x.texto.startsWith("["+k+"]")).map(x=>"· "+x.texto.slice(5).trim());
+  return [`🚴 Resumen · ${s.titulo} (${fDia(s.fecha)})`,(s.km_real||s.km)?`📏 ${s.km_real||s.km} km${(s.desnivel_real||s.desnivel)?" · "+(s.desnivel_real||s.desnivel)+" m+":""}`:"",`👥 Fuimos ${voy.length}: ${voy.map(a=>a.nombre).join(", ")}`,b?`🥖 Almuerzo en ${b.nombre}`:"",s.cronica||"",it("inc").length?"🔧 Incidencias:\n"+it("inc").join("\n"):"",it("ane").length?"😂 Lo mejor:\n"+it("ane").join("\n"):"",`📷 Fotos y más: ${location.href.split("#")[0]}#salida-${s.id}`].filter(Boolean).join("\n")}
+
+/* ---------- cumpleaños, encuestas y pasaporte ---------- */
+const cumpleHoy=()=>{const d=new Date(),k=String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0");return D.socios.filter(s=>s.cumple===k)};
+function proximosCumples(){const hoy=new Date();return D.socios.filter(s=>/^\d\d-\d\d$/.test(s.cumple||"")).map(s=>{const[m,d]=s.cumple.split("-").map(Number);let f=new Date(hoy.getFullYear(),m-1,d);if(f<new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()))f.setFullYear(f.getFullYear()+1);return{s,f,dias:Math.round((f-new Date(hoy.getFullYear(),hoy.getMonth(),hoy.getDate()))/864e5)}}).filter(x=>x.dias<=31).sort((a,b)=>a.dias-b.dias)}
+function htmlCumples(){const xs=proximosCumples();if(!xs.length)return "";return `<h2>Cumpleaños</h2><div class="card">${xs.map(x=>`<div class="row sp cm"><span>${x.dias===0?"🎂 ":""}<b>${esc(x.s.nombre)}</b></span><span class="muted">${x.dias===0?"¡Hoy!":x.f.toLocaleDateString("es-ES",{day:"numeric",month:"long"})}</span></div>`).join("")}</div>`}
+function htmlEncuestas(){const vs=D.votaciones.filter(v=>!v.salida_id).sort((a,b)=>b.creado.localeCompare(a.creado));const abiertas=vs.filter(v=>!v.cierra||v.cierra>=hoyISO());
+  return `<h2>Encuestas del club</h2>${abiertas.map(v=>htmlVotacion(v)+(puedo(v)?`<div style="margin:-6px 0 12px;text-align:right"><button class="btn sm r" data-delvot="${esc(v.id)}">Borrar encuesta</button></div>`:"")).join("")||`<div class="muted" style="margin-bottom:10px">No hay encuestas abiertas.</div>`}<button class="btn" data-act="nuevaencuesta" style="width:100%">Crear encuesta</button>`}
+function formEncuesta(){const ma=new Date();ma.setDate(ma.getDate()+7);$("pane").innerHTML=`<h2>Nueva encuesta</h2><form class="f" id="fEn"><label>Pregunta<input id="enP" required maxlength="120" placeholder="¿Qué día hacemos la cena del club?"></label><label>Opciones, una por línea<textarea id="enO" rows="4" required placeholder="Viernes 23\nSábado 24"></textarea></label><label>Se cierra el<input type="date" id="enC" value="${isoOf(ma)}"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Publicar</button></div></form>`;$("sheet").classList.add("on");
+  $("fEn").onsubmit=async e=>{e.preventDefault();const op=$("enO").value.split("\n").map(x=>x.trim()).filter(Boolean);if(op.length<2){toast("Pon al menos dos opciones");return}try{await ins("votaciones",{pregunta:$("enP").value.trim(),opciones:op,cierra:$("enC").value||null,autor:me.nombre});cerrar();recargar("votaciones")}catch(err){toast(err.message)}}}
+function visitados(device){const set=new Set();
+  for(const s of pasadas())if(s.almuerzo_id&&asis(s.id).some(a=>a.device===device&&a.estado==="voy"))set.add(s.almuerzo_id);
+  for(const l of D.listas.filter(l=>l.bar_id&&l.fecha<=hoyISO()))if(D.lista_apuntados.some(a=>a.lista_id===l.id&&a.device===device))set.add(l.bar_id);
+  D.resenas.filter(r=>r.device===device).forEach(r=>set.add(r.bar_id));return set}
+function htmlPasaporte(){const al=D.bares.filter(b=>b.tipo!=="cerveza"),mios=visitados(me.device),n=al.filter(b=>mios.has(b.id)).length;
+  const rank=D.socios.map(s=>({n:s.nombre,c:al.filter(b=>visitados(s.device).has(b.id)).length})).filter(x=>x.c).sort((a,b)=>b.c-a.c).slice(0,10);
+  return `<h2>Pasaporte del almuerzo</h2><div class="card"><div class="row sp"><b>Llevas ${n} de ${al.length} bares</b>${n===al.length&&n?`<span class="tag" style="background:var(--warn)">¡Completo!</span>`:""}</div><div style="height:10px;background:#eef2ea;border-radius:5px;margin:8px 0;overflow:hidden"><div style="height:100%;width:${al.length?n/al.length*100:0}%;background:var(--g)"></div></div>
+  <div class="gal" style="grid-template-columns:repeat(4,minmax(0,1fr))">${al.map(b=>`<div style="aspect-ratio:1;border-radius:12px;border:2px ${mios.has(b.id)?"solid var(--g)":"dashed #d5dccd"};display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:4px;font-size:10px;line-height:1.15;background:${mios.has(b.id)?"#eaf4df":"#fff"}"><span style="font-size:18px">${mios.has(b.id)?"✅":"🥖"}</span>${esc(b.pueblo||b.nombre)}</div>`).join("")}</div>
+  <div class="muted" style="margin-top:8px">Cuenta un bar cuando vas a una salida con almuerzo allí, te apuntas a su lista o lo valoras.</div></div>
+  ${rank.length?`<div class="card"><h3>Ranking de pasaportes</h3><table class="tbl">${rank.map((x,i)=>`<tr><td>${i+1}</td><td>${esc(x.n)}</td><td style="text-align:right">${x.c}/${al.length}</td></tr>`).join("")}</table></div>`:""}`}
+
+/* ---------- avisos push ---------- */
+async function avisar(tipo,salida_id){try{await fetch(CFG.url+"/functions/v1/avisar",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.key,"x-club":me.club,"x-device":me.device},body:JSON.stringify({tipo,salida_id,club:me.club,device:me.device})})}catch(_){}}
+const b64=s=>{const p="=".repeat((4-s.length%4)%4),b=atob((s+p).replace(/-/g,"+").replace(/_/g,"/"));return Uint8Array.from([...b].map(c=>c.charCodeAt(0)))};
+const plataforma=()=>{const ua=navigator.userAgent;const ios=/iPhone|iPad|iPod/.test(ua)||(navigator.platform==="MacIntel"&&navigator.maxTouchPoints>1);return{ios,android:/Android/.test(ua),instalada:navigator.standalone===true||matchMedia("(display-mode: standalone)").matches,interno:/FBAN|FBAV|Instagram|WhatsApp|Line\/|GSA\/|Claude/i.test(ua),safari:ios&&/Safari\//.test(ua)&&!/CriOS|FxiOS|EdgiOS/.test(ua)}};
+async function activarPush(){
+  if(!("serviceWorker" in navigator)||!("PushManager" in window))throw new Error(plataforma().ios?"En iPhone primero hay que instalar la app en la pantalla de inicio (pasos de arriba) y abrirla desde su icono.":"Este navegador no admite avisos. Prueba con Chrome.");
+  const perm=await Notification.requestPermission();if(perm!=="granted")throw new Error("Has bloqueado los avisos. Actívalos en Ajustes del móvil › Notificaciones.");
+  const reg=await navigator.serviceWorker.ready;
+  const k=await fetch(CFG.url+"/functions/v1/avisar",{headers:{apikey:CFG.key}}).then(r=>r.json());
+  const sub=await reg.pushManager.subscribe({userVisibleOnly:true,applicationServerKey:b64(k.publica)});
+  const j=sub.toJSON();await ups("suscripciones",{endpoint:j.endpoint,p256dh:j.keys.p256dh,auth:j.keys.auth,autor:me.nombre});
+  LS("ccm-push","1");
+}
+
+/* ---------- guía de avisos ---------- */
+function vAvisosApp(){
+  const p=plataforma();
+  let pasos;
+  if(p.ios&&!p.instalada)pasos=p.safari?`<ol><li>Pulsa el botón <b>Compartir</b> de Safari (el cuadrado con la flecha, abajo).</li><li>Baja y elige <b>«Añadir a pantalla de inicio»</b> y pulsa <b>Añadir</b>.</li><li>Cierra Safari y <b>abre la app desde el icono</b> del club.</li><li>Vuelve aquí (Club › Avisos) y pulsa <b>«Activar avisos»</b>. Acepta cuando el iPhone pregunte.</li></ol>`:`<ol><li>Estás en un navegador interno (WhatsApp u otro). Pulsa <b>«Abrir en Safari»</b> en su menú, o copia el enlace y pégalo en Safari.</li><li>En Safari: <b>Compartir</b> › <b>«Añadir a pantalla de inicio»</b> › <b>Añadir</b>.</li><li>Abre la app desde el icono y pulsa <b>«Activar avisos»</b>.</li></ol><button class="btn sm" data-act="copiar">Copiar enlace</button>`;
+  else if(p.android&&!p.instalada)pasos=`<ol><li>Abre el enlace en <b>Chrome</b> (si estás en WhatsApp: menú ⋮ › Abrir en Chrome).</li><li>Pulsa <b>«Instalar app»</b> abajo o en el menú ⋮ › <b>«Añadir a pantalla de inicio»</b>.</li><li>Abre la app desde el icono y pulsa <b>«Activar avisos»</b>. Acepta el permiso.</li></ol>${deferredInstall?`<button class="btn d" data-act="instalar">Instalar app</button>`:""}`;
+  else pasos=`<ol><li>Pulsa <b>«Activar avisos»</b> y acepta el permiso del móvil.</li><li>Pulsa <b>«Probar aviso»</b>: te debe llegar uno en unos segundos.</li></ol>`;
+  $("view").innerHTML=`<h2>Avisos de salidas</h2><div class="card"><p style="margin-top:0">Cuando alguien programa, cambia o cancela una salida, te llega un aviso al móvil. También avisamos la víspera si se espera lluvia.</p><b>${p.ios?"iPhone":p.android?"Android":"Este dispositivo"}${p.instalada?" · app instalada ✓":""}</b>${pasos}
+  <div class="btns" style="margin-top:10px"><button class="btn p" data-act="push">${LS("ccm-push")?"Avisos activados ✓ · reactivar":"Activar avisos"}</button><button class="btn" data-act="probar">Probar aviso</button></div><p class="err" id="pErr"></p></div>
+  <div class="card"><h3>Si no te llegan</h3><ul style="padding-left:20px;margin:6px 0 0"><li>iPhone: necesita iOS 16.4 o posterior y abrir la app desde el icono, no desde Safari.</li><li>Revisa Ajustes del móvil › Notificaciones › CC Montanejos.</li><li>Quita el modo «No molestar» o «Concentración».</li><li>En Android, desactiva el ahorro de batería para Chrome.</li></ul></div>`;
+}
+
+/* ---------- bares ---------- */
+let tipoBar="almuerzo";
+function vBares(){
+  const lista=D.bares.filter(b=>(b.tipo||"almuerzo")===tipoBar).map(b=>({b,n:nota(b),c:D.resenas.filter(r=>r.bar_id===b.id).length})).sort((a,b)=>(b.n??-1)-(a.n??-1)||a.b.nombre.localeCompare(b.b.nombre));
+  $("view").innerHTML=`<div class="chips"><button class="chip ${tipoBar==="almuerzo"?"on":""}" data-tb="almuerzo">Almuerzos</button><button class="chip ${tipoBar==="cerveza"?"on":""}" data-tb="cerveza">Cerveza al acabar</button></div>
+  <div class="lbl">Ranking del club</div>${lista.map((x,i)=>`<div class="item" data-go="#bar-${esc(x.b.id)}"><div style="width:30px;text-align:center;font-weight:700;color:var(--mute)">${i+1}</div><div class="grow"><div class="t">${esc(x.b.nombre)}</div><div class="muted">${esc(x.b.pueblo||"")} · ${x.c} reseña${x.c===1?"":"s"}</div></div><div style="text-align:right"><b>${fmtN(x.n)}</b><div class="stars" style="font-size:12px">${x.n?"★".repeat(Math.round(x.n)):""}</div></div></div>`).join("")||`<div class="empty">No hay bares.</div>`}
+  <div class="lbl">Listas de almuerzo</div>${D.listas.filter(l=>!l.salida_id&&l.fecha>=hoyISO()).map(l=>`<div class="item" data-go="#lista-${esc(l.id)}"><div class="grow"><div class="t">${esc(l.titulo)}</div><div class="muted">${esc(fDia(l.fecha))} · ${esc(bar(l.bar_id)?.nombre||"")} · ${D.lista_apuntados.filter(a=>a.lista_id===l.id).reduce((n,a)=>n+(a.personas||1),0)} apuntados</div></div><span>›</span></div>`).join("")||`<div class="muted" style="margin:0 2px 10px">No hay listas abiertas.</div>`}
+  <button class="btn" data-act="nuevalista" style="width:100%">Crear lista de almuerzo</button>
+  <button class="fab" data-act="nuevobar" aria-label="Añadir bar">+</button>`;
+}
+function vBar(id){
+  const b=bar(id);if(!b){location.hash="#bares";return}
+  const rs=D.resenas.filter(r=>r.bar_id===b.id),mia=rs.find(r=>r.device===me.device),n=nota(b);
+  const cat=k=>{const v=rs.map(r=>r[k]).filter(Boolean);return v.length?fmtN(v.reduce((a,c)=>a+c,0)/v.length):"—"};
+  let h=`<div class="card"><div class="row sp"><div><h3 style="font-size:22px">${esc(b.nombre)}</h3><div class="muted">${esc(b.direccion||b.pueblo||"")}</div></div><div style="text-align:right"><b style="font-size:26px">${fmtN(n)}</b><div class="muted">${rs.length} reseñas</div></div></div>
+  <div class="stats" style="grid-template-columns:repeat(4,minmax(0,1fr));padding:12px 0 0"><div><b>${cat("almuerzo")}</b><span>almuerzo</span></div><div><b>${cat("precio")}</b><span>precio</span></div><div><b>${cat("trato")}</b><span>trato</span></div><div><b>${cat("bicis")}</b><span>bicis</span></div></div>
+  <div class="btns" style="margin-top:10px">${b.tel?`<a class="btn sm" href="tel:${esc(b.tel.replace(/\s/g,""))}">Llamar · ${esc(b.tel)}</a>`:""}${safeUrl(b.maps)?`<a class="btn sm" href="${esc(b.maps)}" target="_blank" rel="noopener">Cómo llegar</a>`:b.lat?`<a class="btn sm" href="https://www.google.com/maps/search/?api=1&query=${b.lat},${b.lon}" target="_blank" rel="noopener">Cómo llegar</a>`:""}</div></div>`;
+  if(b.lat)h+=`<div class="card" style="padding:8px"><div class="map" id="mapB" style="height:180px"></div></div>`;
+  h+=`<div class="card"><h3>${mia?"Tu reseña":"Valora este sitio"}</h3><form class="f" id="fRes" style="margin-top:8px">${["almuerzo","precio","trato","bicis"].map(k=>`<div class="row sp"><span>${{almuerzo:b.tipo==="cerveza"?"Tapas y bebida":"Almuerzo",precio:"Precio",trato:"Trato",bicis:"Sitio para las bicis"}[k]}</span><div class="rate" data-k="${k}">${[1,2,3,4,5].map(i=>`<button type="button" data-v="${i}" class="${(mia?.[k]||0)>=i?"on":""}" aria-label="${i} estrellas">★</button>`).join("")}</div></div>`).join("")}<textarea id="rCom" maxlength="500" placeholder="Comentario (qué pedir, precio, cuándo abre…)">${esc(mia?.comentario||"")}</textarea><button class="btn p">Guardar reseña</button></form></div>`;
+  h+=rs.filter(r=>r.comentario).sort((a,c)=>c.creado.localeCompare(a.creado)).map(r=>`<div class="card"><div class="row sp"><b>${esc(r.autor)}</b><span class="stars">${"★".repeat(Math.round(([r.almuerzo,r.precio,r.trato,r.bicis].filter(Boolean).reduce((a,c)=>a+c,0)/([r.almuerzo,r.precio,r.trato,r.bicis].filter(Boolean).length||1))))}</span></div><p style="margin:6px 0 0">${esc(r.comentario)}</p></div>`).join("");
+  h+=`<div class="btns" style="margin-bottom:8px"><button class="btn p" data-listabar="${esc(b.id)}">Organizar almuerzo aquí</button></div>`;
+  if(puedo(b))h+=`<div class="btns"><button class="btn" data-act="editbar">Editar bar</button><button class="btn r" data-act="delbar">Borrar bar</button></div>`;
+  $("view").innerHTML=h;$("view").dataset.bid=b.id;
+  if(b.lat){mapa=nuevoMapa($("mapB"),[b.lat,b.lon],14);mapa&&L.marker([b.lat,b.lon],{icon:pin(b.tipo==="cerveza"?"#e8a317":"#72b43a",esc(b.nombre))}).addTo(mapa)}
+  const val={};["almuerzo","precio","trato","bicis"].forEach(k=>val[k]=mia?.[k]||null);
+  document.querySelectorAll(".rate").forEach(r=>r.onclick=e=>{const bt=e.target.closest("button");if(!bt)return;val[r.dataset.k]=+bt.dataset.v;[...r.children].forEach(x=>x.classList.toggle("on",+x.dataset.v<=val[r.dataset.k]))});
+  $("fRes").onsubmit=async e=>{e.preventDefault();try{await ups("resenas",{id:b.id+":"+me.device,bar_id:b.id,...val,comentario:$("rCom").value.trim()||null,autor:me.nombre});await recargar("resenas");toast("Reseña guardada")}catch(err){toast(err.message)}};
+}
+function formBar(b,ll){
+  $("pane").innerHTML=`<h2>${b?"Editar sitio":"Añadir sitio"}</h2><form class="f" id="fBar"><div class="two"><label>Tipo<select id="bTipo"><option value="almuerzo">Almuerzo</option><option value="cerveza" ${(b?.tipo||tipoBar)==="cerveza"?"selected":""}>Cerveza al acabar</option></select></label><label>Pueblo<input id="bPue" maxlength="60" value="${esc(b?.pueblo||"")}"></label></div>
+  <label>Nombre<input id="bNom" required maxlength="80" value="${esc(b?.nombre||"")}"></label><label>Dirección<input id="bDir" maxlength="120" value="${esc(b?.direccion||"")}"></label><label>Teléfono<input id="bTel" type="tel" maxlength="20" value="${esc(b?.tel||"")}"></label>
+  <label>Enlace de Google Maps<input id="bMap" type="url" maxlength="300" value="${esc(b?.maps||"")}" placeholder="https://maps.app.goo.gl/…"></label>
+  <div class="two"><label>Latitud<input id="bLat" inputmode="decimal" value="${esc(b?.lat??ll?.[0]??"")}"></label><label>Longitud<input id="bLon" inputmode="decimal" value="${esc(b?.lon??ll?.[1]??"")}"></label></div>
+  <button type="button" class="btn sm" id="bAqui">Estoy aquí (usar mi ubicación)</button><div class="muted">También puedes añadirlo desde la pestaña Mapa, tocando el sitio.</div>
+  <p class="err" id="bErr"></p><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Guardar</button></div></form>`;
+  $("sheet").classList.add("on");
+  $("bAqui").onclick=()=>navigator.geolocation?.getCurrentPosition(p=>{$("bLat").value=p.coords.latitude.toFixed(6);$("bLon").value=p.coords.longitude.toFixed(6)},()=>$("bErr").textContent="No se pudo leer la ubicación.");
+  $("fBar").onsubmit=async e=>{e.preventDefault();const row={tipo:$("bTipo").value,nombre:$("bNom").value.trim(),pueblo:$("bPue").value.trim()||null,direccion:$("bDir").value.trim()||null,tel:$("bTel").value.trim()||null,maps:safeUrl($("bMap").value.trim())||null,lat:parseFloat($("bLat").value)||null,lon:parseFloat($("bLon").value)||null};
+    try{if(b)await upd("bares",b.id,row);else{if(D.bares.some(x=>x.nombre.toLowerCase()===row.nombre.toLowerCase())){$("bErr").textContent="Ese sitio ya está en la lista.";return}await ins("bares",{...row,autor:me.nombre})}cerrar();await recargar("bares");toast("Sitio guardado")}catch(err){$("bErr").textContent=err.message}};
+}
+
+/* ---------- mapa general ---------- */
+let modoMapa=null;
+function vMapa(){
+  $("view").innerHTML=`<div class="chips" style="margin-bottom:8px"><button class="chip" data-mm="zona">+ Aviso de zona</button><button class="chip" data-mm="fuente">+ Fuente</button><button class="chip" data-mm="bar">+ Bar</button></div><div class="muted" id="mmTxt" style="margin-bottom:6px">Almuerzos en verde, cerveza en amarillo, fuentes en azul y avisos en rojo.</div><div class="mapbig" id="mapG"></div>`;
+  mapa=nuevoMapa($("mapG"),MONTANEJOS,10);if(!mapa)return;
+  D.bares.filter(b=>b.lat).forEach(b=>L.marker([b.lat,b.lon],{icon:pin(b.tipo==="cerveza"?"#e8a317":"#72b43a",esc(b.nombre))}).addTo(mapa).on("click",()=>location.hash="#bar-"+b.id));
+  D.fuentes.filter(f=>f.lat).forEach(f=>L.marker([f.lat,f.lon],{icon:pin("#1e6fd9","💧 "+esc(f.nombre))}).addTo(mapa).bindPopup(`<b>${esc(f.nombre)}</b><br>${esc(f.notas||"")}${puedo(f)?`<br><button data-delf="${esc(f.id)}">Borrar</button>`:""}`));
+  D.zonas.filter(z=>z.lat&&(!z.caduca||z.caduca>=hoyISO())).forEach(z=>L.marker([z.lat,z.lon],{icon:pin("#c62828","⚠ "+esc(ZONAS[z.tipo]||z.tipo))}).addTo(mapa).bindPopup(`<b>${esc(ZONAS[z.tipo]||z.tipo)}</b><br>${esc(z.texto||"")}<br><small>${z.caduca?"Hasta el "+esc(fDia(z.caduca)):""} · ${esc(z.autor||"")}</small>${puedo(z)?`<br><button data-delz="${esc(z.id)}">Quitar aviso</button>`:""}`));
+  mapa.on("click",e=>{if(!modoMapa)return;const ll=[+e.latlng.lat.toFixed(6),+e.latlng.lng.toFixed(6)];const m=modoMapa;modoMapa=null;$("mmTxt").textContent="Almuerzos en verde, cerveza en amarillo, fuentes en azul y avisos en rojo.";
+    if(m==="bar")formBar(null,ll);else if(m==="fuente")formFuente(ll);else formZona(ll)});
+}
+function formZona(ll){const ma=new Date();ma.setDate(ma.getDate()+2);
+  $("pane").innerHTML=`<h2>Aviso de zona</h2><form class="f" id="fZ"><label>Tipo<select id="zT">${Object.entries(ZONAS).map(([k,v])=>`<option value="${k}">${v}</option>`).join("")}</select></label><label>Detalle<input id="zX" maxlength="140" placeholder="Batida en el Montí, evitad la pista"></label><label>Válido hasta<input type="date" id="zC" value="${isoOf(ma)}"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Publicar</button></div></form>`;$("sheet").classList.add("on");
+  $("fZ").onsubmit=async e=>{e.preventDefault();try{await ins("zonas",{tipo:$("zT").value,texto:$("zX").value.trim()||null,caduca:$("zC").value||null,lat:ll[0],lon:ll[1],autor:me.nombre});cerrar();await recargar("zonas");toast("Aviso publicado")}catch(err){toast(err.message)}}}
+function formFuente(ll){$("pane").innerHTML=`<h2>Fuente o punto de agua</h2><form class="f" id="fF"><label>Nombre<input id="fN" required maxlength="60" placeholder="Fuente de los Baños"></label><label>Notas<input id="fX" maxlength="140" placeholder="Agua potable todo el año"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Guardar</button></div></form>`;$("sheet").classList.add("on");
+  $("fF").onsubmit=async e=>{e.preventDefault();try{await ins("fuentes",{nombre:$("fN").value.trim(),notas:$("fX").value.trim()||null,lat:ll[0],lon:ll[1],autor:me.nombre});cerrar();await recargar("fuentes");toast("Fuente añadida")}catch(err){toast(err.message)}}}
+
+/* ---------- fotos ---------- */
+function vFotos(){const fs=D.fotos.slice().sort((a,b)=>b.creado.localeCompare(a.creado));
+  $("view").innerHTML=`<div class="row sp"><h2>Fotos del club</h2><label class="btn sm p" style="display:flex;align-items:center">Subir<input type="file" accept="image/*" multiple hidden data-fotos=""></label></div>${fs.length?`<div class="gal">${fs.map(f=>`<button data-src="${esc(f.url)}" aria-label="Ver foto"><img loading="lazy" src="${esc(f.url)}" alt=""></button>`).join("")}</div>`:`<div class="empty">Aún no hay fotos.</div>`}`}
+
+/* ---------- club ---------- */
+function vClub(){
+  const av=D.avisos.slice().sort((a,b)=>(b.fijado-a.fijado)||b.creado.localeCompare(a.creado));
+  let h=`<h2>Tablón</h2>${av.slice(0,5).map(a=>`<div class="card">${a.fijado?`<span class="tag" style="background:var(--g)">Fijado</span> `:""}<b>${esc(a.titulo)}</b><p style="margin:6px 0;white-space:pre-wrap">${esc(a.texto||"")}</p><div class="muted">${esc(a.autor||"")}${puedo(a)?` · <button class="btn sm" data-dela="${esc(a.id)}">Borrar</button>`:""}</div></div>`).join("")||`<div class="empty">Sin avisos.</div>`}<button class="btn" data-act="nuevoaviso" style="width:100%">Publicar en el tablón</button>`;
+  h+=`<h2>Más</h2><div class="btns" style="flex-direction:column">${[["#marchas","Marchas y eventos"],["#pedidos","Pedidos de equipación"],["#socios","Socios"],["#rutas","Rutas del club"],["#fijas","Salidas fijas"],["#avisosapp","Avisos al móvil"]].map(([u,t])=>`<a class="btn" href="${u}" style="display:flex;align-items:center;justify-content:space-between;text-decoration:none"><span>${t}</span><span>›</span></a>`).join("")}</div>`;
+  h+=htmlCumples()+htmlEncuestas()+htmlPasaporte()+htmlStats()+htmlInsignias();
+  $("view").innerHTML=h;
+}
+function htmlStats(){
+  const pas=pasadas();const año=new Date().getFullYear();const delAño=pas.filter(s=>s.fecha.startsWith(String(año)));
+  const km=delAño.reduce((n,s)=>n+(+s.km||0),0),des=delAño.reduce((n,s)=>n+(+s.desnivel||0),0);
+  const porMod=Object.keys(MOD).map(m=>[m,delAño.filter(s=>s.modalidad===m).length]);const mx=Math.max(1,...porMod.map(x=>x[1]));
+  const meses=[...Array(12)].map((_,i)=>delAño.filter(s=>+s.fecha.slice(5,7)===i+1).length),mm=Math.max(1,...meses);
+  return `<h2>Estadísticas ${año}</h2><div class="medal"><div><b>${delAño.length}</b>salidas</div><div><b>${Math.round(km).toLocaleString("es-ES")}</b>km</div><div><b>${Math.round(des).toLocaleString("es-ES")}</b>m de desnivel</div></div>
+  <div class="card bars" style="margin-top:10px">${porMod.map(([m,n])=>`<div><span style="width:80px">${m}</span><i style="width:${n/mx*60}%;background:${MOD[m].c}"></i><b>${n}</b></div>`).join("")}</div>
+  <div class="card"><div style="display:flex;align-items:flex-end;gap:4px;height:80px">${meses.map((n,i)=>`<div style="flex:1;display:flex;flex-direction:column;align-items:center;gap:2px"><div style="width:100%;background:var(--g);border-radius:4px 4px 0 0;height:${n/mm*60}px"></div><span style="font-size:10px;color:var(--mute)">${"EFMAMJJASOND"[i]}</span></div>`).join("")}</div></div>`;
+}
+function htmlInsignias(){
+  const pas=pasadas(),stat={};
+  for(const s of pas)for(const a of asis(s.id).filter(a=>a.estado==="voy")){const o=stat[a.device]||(stat[a.device]={n:a.nombre,sal:0,des:0,mad:0,bares:new Set()});o.sal++;o.des+=+s.desnivel||0;if((s.hora||"9")<"08:00")o.mad++;if(s.almuerzo_id)o.bares.add(s.almuerzo_id)}
+  D.resenas.forEach(r=>{const o=stat[r.device];if(o)o.res=(o.res||0)+1});
+  const arr=Object.values(stat);if(!arr.length)return `<h2>Insignias</h2><div class="empty">Las insignias aparecen cuando haya salidas pasadas con gente apuntada.</div>`;
+  const top=(k,f)=>arr.slice().sort((a,b)=>f(b)-f(a))[0];
+  const ins=[["🚴","Más salidas",top("sal",o=>o.sal),o=>o.sal+" salidas"],["⛰","Más desnivel",top("des",o=>o.des),o=>o.des.toLocaleString("es-ES")+" m"],["🥖","Rey del almuerzo",top("bares",o=>o.bares.size),o=>o.bares.size+" bares"],["🌅","Madrugador",top("mad",o=>o.mad),o=>o.mad+" salidas antes de las 8"],["⭐","Crítico gastronómico",top("res",o=>o.res||0),o=>(o.res||0)+" reseñas"],["🛂","Pasaporte",top("pas",o=>visitados(Object.keys(stat).find(k=>stat[k]===o)).size),o=>visitados(Object.keys(stat).find(k=>stat[k]===o)).size+" bares"]];
+  return `<h2>Insignias</h2><div class="medal">${ins.map(([e,t,o,f])=>`<div><b>${e}</b>${t}<br><strong>${esc(o.n)}</strong><br><span class="muted">${f(o)}</span></div>`).join("")}</div>
+  <h2>Ranking de salidas</h2><div class="card"><table class="tbl">${arr.sort((a,b)=>b.sal-a.sal).slice(0,15).map((o,i)=>`<tr><td>${i+1}</td><td>${esc(o.n)}</td><td style="text-align:right">${o.sal}</td></tr>`).join("")}</table></div>`;
+}
+
+/* ---------- rutas, fijas ---------- */
+function vRutas(){const rs=D.rutas.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
+  $("view").innerHTML=`<h2>Rutas del club</h2>${rs.map(r=>{const b=bar(r.almuerzo_id);return `<div class="card"><div class="row">${badge(r.modalidad||"Carretera",44)}<div class="grow"><b>${esc(r.nombre)}</b><div class="muted">${esc(r.modalidad||"")}${r.km?" · "+esc(r.km)+" km":""}${r.desnivel?" · "+esc(r.desnivel)+" m":""}${b?" · almuerzo en "+esc(b.nombre):""}</div></div></div>${r.descripcion?`<p style="margin:8px 0 0">${esc(r.descripcion)}</p>`:""}<div class="btns" style="margin-top:8px"><button class="btn sm p" data-usar="${esc(r.id)}">Programar salida</button>${r.gpx_url?`<a class="btn sm" href="${esc(safeUrl(r.gpx_url))}" download>GPX</a>`:""}${safeUrl(r.enlace)?`<a class="btn sm" href="${esc(r.enlace)}" target="_blank" rel="noopener">Strava</a>`:""}${puedo(r)?`<button class="btn sm" data-editr="${esc(r.id)}">Editar</button>`:""}</div></div>`}).join("")}<button class="btn" data-act="nuevaruta" style="width:100%">Añadir ruta del club</button>`}
+function formRuta(r){F={gpx:r?.gpx_url||null,mod:r?.modalidad||"Carretera"};const al=D.bares.filter(b=>b.tipo!=="cerveza");
+  $("pane").innerHTML=`<h2>${r?"Editar ruta":"Nueva ruta del club"}</h2><form class="f" id="fR"><div class="seg" id="segR">${Object.keys(MOD).map(k=>`<button type="button" data-m="${k}" class="${k===F.mod?"on":""}"><img src="${MOD[k].logo}" alt="">${k}</button>`).join("")}</div><label>Nombre<input id="rN" required maxlength="80" value="${esc(r?.nombre||"")}"></label><div class="two"><label>Km<input id="rK" type="number" value="${esc(r?.km||"")}"></label><label>Desnivel<input id="rD" type="number" value="${esc(r?.desnivel||"")}"></label></div><label>Almuerzo habitual<select id="rA"><option value="">—</option>${al.map(b=>`<option value="${esc(b.id)}" ${r?.almuerzo_id===b.id?"selected":""}>${esc(b.nombre)}</option>`).join("")}</select></label><label>GPX<input type="file" id="rG" accept=".gpx,application/gpx+xml,application/xml,text/xml"></label><div class="muted" id="rGi">${F.gpx?"Tiene GPX.":""}</div><label>Enlace (Strava, Wikiloc…)<input id="rE" type="url" value="${esc(r?.enlace||"")}"></label><label>Descripción<textarea id="rX" maxlength="500">${esc(r?.descripcion||"")}</textarea></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button>${r&&puedo(r)?`<button type="button" class="btn r" id="rDel">Borrar</button>`:""}<button class="btn p">Guardar</button></div></form>`;$("sheet").classList.add("on");
+  $("segR").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.mod=b.dataset.m;[...$("segR").children].forEach(x=>x.classList.toggle("on",x===b))};
+  $("rG").onchange=async e=>{const f=e.target.files[0];if(!f)return;$("rGi").textContent="Subiendo…";try{F.gpx=await subir("gpx",f,"gpx","application/gpx+xml");const g=await gpx(F.gpx);if(g){$("rK").value=$("rK").value||g.km.toFixed(0);$("rD").value=$("rD").value||g.up}$("rGi").textContent="GPX cargado."}catch(err){$("rGi").textContent=err.message}};
+  if($("rDel"))$("rDel").onclick=async()=>{if(!confirmar("¿Borrar esta ruta del club?"))return;await del("rutas",r.id);cerrar();recargar("rutas")};
+  $("fR").onsubmit=async e=>{e.preventDefault();const row={modalidad:F.mod,nombre:$("rN").value.trim(),km:$("rK").value||null,desnivel:$("rD").value||null,almuerzo_id:$("rA").value||null,gpx_url:F.gpx,enlace:safeUrl($("rE").value.trim())||null,descripcion:$("rX").value.trim()||null};try{if(r)await upd("rutas",r.id,row);else await ins("rutas",{...row,autor:me.nombre});cerrar();recargar("rutas");toast("Ruta guardada")}catch(err){toast(err.message)}}}
+function vFijas(){$("view").innerHTML=`<h2>Salidas fijas</h2><div class="muted" style="margin-bottom:10px">Se crean solas en el calendario cada semana. Quien quiera, se apunta.</div>${D.fijas.map(f=>`<div class="card row">${badge(f.modalidad||"Carretera",44)}<div class="grow"><b>${esc(f.nombre)}</b><div class="muted">${DIAS[f.dia_semana]} · ${esc(f.hora||"")} · ${esc(ruta(f.ruta_id)?.nombre||"ruta libre")}${f.activa===false?" · pausada":""}</div></div>${puedo(f)?`<button class="btn sm" data-fija="${esc(f.id)}">${f.activa===false?"Reanudar":"Pausar"}</button><button class="btn sm r" data-delfija="${esc(f.id)}" aria-label="Borrar">×</button>`:""}</div>`).join("")||`<div class="empty">No hay salidas fijas.</div>`}<button class="btn p" data-act="nuevafija" style="width:100%">Crear salida fija</button>`}
+function formFija(){$("pane").innerHTML=`<h2>Nueva salida fija</h2><form class="f" id="fFi"><label>Nombre<input id="fiN" required maxlength="60" placeholder="Domingo de carretera"></label><div class="two"><label>Día<select id="fiD">${DIAS.map((d,i)=>`<option value="${i}" ${i===0?"selected":""}>${d}</option>`).join("")}</select></label><label>Hora<input type="time" id="fiH" value="08:00"></label></div><label>Modalidad<select id="fiM">${Object.keys(MOD).map(m=>`<option>${m}</option>`).join("")}</select></label><label>Ruta del club (opcional)<select id="fiR"><option value="">Libre</option>${D.rutas.map(r=>`<option value="${esc(r.id)}">${esc(r.nombre)}</option>`).join("")}</select></label><label>Punto de salida<input id="fiP" value="Pl. España, Montanejos"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Crear</button></div></form>`;$("sheet").classList.add("on");
+  $("fFi").onsubmit=async e=>{e.preventDefault();try{await ins("fijas",{nombre:$("fiN").value.trim(),dia_semana:+$("fiD").value,hora:$("fiH").value,modalidad:$("fiM").value,ruta_id:$("fiR").value||null,punto:$("fiP").value.trim(),autor:me.nombre});cerrar();D.fijas=await api("fijas?select=*");await materializarFijas();route();toast("Salida fija creada")}catch(err){toast(err.message)}}}
+
+/* ---------- marchas ---------- */
+function vMarchas(){const ev=D.eventos.slice().sort((a,b)=>a.fecha.localeCompare(b.fecha)).filter(e=>e.fecha>=hoyISO());
+  $("view").innerHTML=`<h2>Marchas y eventos</h2>${ev.map(e=>{const ap=D.evento_apuntados.filter(x=>x.evento_id===e.id),yo=ap.some(x=>x.device===me.device);return `<div class="card"><div class="row sp"><div><b>${esc(e.nombre)}</b><div class="muted">${esc(fDia(e.fecha))} · ${esc(e.lugar||"")} · ${esc(e.modalidad||"")}</div></div>${safeUrl(e.enlace)?`<a href="${esc(e.enlace)}" target="_blank" rel="noopener">Web</a>`:""}</div><div class="ppl" style="margin:8px 0">${ap.map(x=>`<span>${esc(x.autor)}</span>`).join("")||`<span class="n">Nadie del club apuntado</span>`}</div><button class="btn sm ${yo?"p":""}" data-ev="${esc(e.id)}">${yo?"Voy ✓":"Yo voy"}</button>${puedo(e)?` <button class="btn sm r" data-delev="${esc(e.id)}">Borrar</button>`:""}</div>`}).join("")||`<div class="empty">No hay marchas apuntadas.</div>`}<button class="btn p" data-act="nuevoevento" style="width:100%">Añadir marcha o evento</button>`}
+function formEvento(){$("pane").innerHTML=`<h2>Marcha o evento</h2><form class="f" id="fE"><label>Nombre<input id="eN" required maxlength="80"></label><div class="two"><label>Fecha<input type="date" id="eF" required></label><label>Modalidad<select id="eM"><option>Carretera</option><option>Montaña</option><option>e-MTB</option><option>Social</option></select></label></div><label>Lugar<input id="eL" maxlength="60"></label><label>Web de inscripción<input id="eW" type="url"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Guardar</button></div></form>`;$("sheet").classList.add("on");
+  $("fE").onsubmit=async e=>{e.preventDefault();try{await ins("eventos",{nombre:$("eN").value.trim(),fecha:$("eF").value,modalidad:$("eM").value,lugar:$("eL").value.trim()||null,enlace:safeUrl($("eW").value.trim())||null,autor:me.nombre});cerrar();recargar("eventos")}catch(err){toast(err.message)}}}
+
+/* ---------- pedidos de equipación (totalmente editables) ---------- */
+const PRESETS=[["Maillot manga corta",45,"XS,S,M,L,XL,XXL,3XL"],["Maillot manga larga",55,"XS,S,M,L,XL,XXL,3XL"],["Culotte corto con tirantes",60,"XS,S,M,L,XL,XXL"],["Culotte largo invierno",75,"XS,S,M,L,XL,XXL"],["Chaleco cortavientos",40,"XS,S,M,L,XL,XXL"],["Chaqueta invierno",85,"XS,S,M,L,XL,XXL"],["Cortavientos",45,"XS,S,M,L,XL,XXL"],["Calcetines",10,"36-39,40-43,44-47"],["Manguitos",18,"S/M,L/XL"],["Perneras",22,"S/M,L/XL"],["Guantes",20,"S,M,L,XL"],["Braga de cuello",10,"Única"],["Gorra ciclista",15,"Única"],["Bidón",8,"Única"],["Camiseta de paseo",18,"S,M,L,XL,XXL"],["Sudadera",35,"S,M,L,XL,XXL"]];
+const eur=n=>(Math.round((+n||0)*100)/100).toLocaleString("es-ES",{minimumFractionDigits:0,maximumFractionDigits:2})+" €";
+function vPedidos(){$("view").innerHTML=`<h2>Pedidos de equipación</h2>${D.pedidos.slice().sort((a,b)=>b.creado.localeCompare(a.creado)).map(p=>{const ls=D.pedido_lineas.filter(l=>l.pedido_id===p.id);return `<div class="item" data-go="#pedido-${esc(p.id)}"><div class="grow"><div class="t">${esc(p.titulo)}</div><div class="muted">${p.abierto?"Abierto":"Cerrado"}${p.fecha_limite?" · hasta el "+esc(fDia(p.fecha_limite)):""} · ${(p.prendas||[]).length} artículos · ${ls.reduce((n,l)=>n+(l.cantidad||1),0)} pedidos</div></div><span>›</span></div>`}).join("")||`<div class="empty">No hay pedidos.</div>`}<button class="btn p" data-act="nuevopedido" style="width:100%">Crear pedido</button>`}
+function vPedido(id){const p=D.pedidos.find(x=>x.id===id);if(!p){location.hash="#pedidos";return}const ls=D.pedido_lineas.filter(l=>l.pedido_id===id),mias=ls.filter(l=>l.device===me.device);
+  const precio=n=>(p.prendas||[]).find(x=>x.nombre===n)?.precio||0;
+  const res={};ls.forEach(l=>{const k=[l.prenda,l.opcion,l.talla].filter(Boolean).join(" · ");res[k]=(res[k]||0)+(l.cantidad||1)});
+  const porSocio={};ls.forEach(l=>{const o=porSocio[l.autor]||(porSocio[l.autor]={n:0,e:0});o.n+=l.cantidad||1;o.e+=precio(l.prenda)*(l.cantidad||1)});
+  const total=mias.reduce((n,l)=>n+precio(l.prenda)*(l.cantidad||1),0),totalClub=ls.reduce((n,l)=>n+precio(l.prenda)*(l.cantidad||1),0);
+  const gestiona=puedo(p);
+  $("view").innerHTML=`<h2>${esc(p.titulo)}</h2>${p.descripcion?`<p style="white-space:pre-wrap">${esc(p.descripcion)}</p>`:""}${p.fecha_limite?`<div class="muted" style="margin-bottom:8px">Fecha límite: ${esc(fDia(p.fecha_limite))}</div>`:""}
+  <div class="card"><h3>Artículos</h3><table class="tbl">${(p.prendas||[]).map(x=>`<tr><td style="width:64px">${x.foto?`<button data-src="${esc(x.foto)}" aria-label="Ver foto de ${esc(x.nombre)}" style="padding:0;border:0;background:none;cursor:pointer"><img src="${esc(x.foto)}" alt="" style="width:56px;height:56px;border-radius:10px;object-fit:cover;display:block"></button>`:""}</td><td><b>${esc(x.nombre)}</b>${x.opciones?.length?`<div class="muted">${esc(x.opciones.join(", "))}</div>`:""}${x.nota?`<div class="muted">${esc(x.nota)}</div>`:""}</td><td class="muted">${esc((x.tallas||[]).join(", "))}</td><td style="text-align:right;white-space:nowrap">${x.precio?eur(x.precio):""}</td></tr>`).join("")}</table></div>
+  ${p.abierto?`<div class="card"><h3>Añadir a mi pedido</h3><form class="f" id="fL" style="margin-top:8px"><label>Artículo<select id="lP">${(p.prendas||[]).map(x=>`<option>${esc(x.nombre)}</option>`).join("")}</select></label><div class="two"><label>Talla<select id="lT"></select></label><label>Cantidad<input id="lC" type="number" min="1" value="1"></label></div><label id="lOw">Modelo / color<select id="lO"></select></label><label>Nota (nombre en la prenda, etc.)<input id="lN" maxlength="80"></label><button class="btn p">Añadir</button></form></div>`:`<div class="aviso">Pedido cerrado.</div>`}
+  <div class="card"><h3>Mi pedido${total?" · "+eur(total):""}</h3>${mias.map(l=>`<div class="row sp cm"><span>${esc(l.prenda)}${l.opcion?" · "+esc(l.opcion):""} · ${esc(l.talla||"")} × ${l.cantidad}${l.nota?` <span class="muted">(${esc(l.nota)})</span>`:""}</span>${p.abierto?`<button class="btn sm r" data-dell="${esc(l.id)}">Quitar</button>`:""}</div>`).join("")||`<div class="muted">Nada todavía.</div>`}</div>
+  ${gestiona?`<div class="card"><h3>Resumen para el proveedor · ${ls.reduce((n,l)=>n+(l.cantidad||1),0)} uds · ${eur(totalClub)}</h3><table class="tbl">${Object.entries(res).sort().map(([k,n])=>`<tr><td>${esc(k)}</td><td style="text-align:right">${n}</td></tr>`).join("")}</table>
+   <h3 style="margin-top:12px">Por socio (para cobrar)</h3><table class="tbl">${Object.entries(porSocio).sort().map(([k,o])=>`<tr><td>${esc(k)}</td><td>${o.n} uds</td><td style="text-align:right">${eur(o.e)}</td></tr>`).join("")}</table>
+   <div class="btns" style="margin-top:10px"><button class="btn sm" data-copiaped="${esc(p.id)}">Copiar resumen</button><button class="btn sm" data-act="editpedido">Editar artículos y precios</button><button class="btn sm" data-ped="${esc(p.id)}">${p.abierto?"Cerrar pedido":"Reabrir pedido"}</button><button class="btn sm r" data-delped="${esc(p.id)}">Borrar</button></div></div>`:""}`;
+  $("view").dataset.pid=p.id;
+  const fill=()=>{const pr=(p.prendas||[]).find(x=>x.nombre===$("lP").value);$("lT").innerHTML=(pr?.tallas?.length?pr.tallas:["Única"]).map(t=>`<option>${esc(t)}</option>`).join("");$("lO").innerHTML=(pr?.opciones||[]).map(t=>`<option>${esc(t)}</option>`).join("");$("lOw").hidden=!(pr?.opciones||[]).length};
+  if($("fL")){fill();$("lP").onchange=fill;$("fL").onsubmit=async e=>{e.preventDefault();try{await ins("pedido_lineas",{pedido_id:id,prenda:$("lP").value,talla:$("lT").value,opcion:$("lOw").hidden?null:$("lO").value,nota:$("lN").value.trim()||null,cantidad:+$("lC").value||1,autor:me.nombre});recargar("pedido_lineas");toast("Añadido a tu pedido")}catch(err){toast(err.message)}}}}
+function filaPrenda(x={}){return `<div class="card" style="padding:10px;margin-bottom:8px" data-fila><input type="hidden" data-k="foto" value="${esc(x.foto||"")}"><div class="row"><label style="width:56px;height:56px;border-radius:10px;background:#f0f2ec;display:flex;align-items:center;justify-content:center;overflow:hidden;cursor:pointer;flex:none" aria-label="Foto del artículo">${x.foto?`<img src="${esc(x.foto)}" alt="" style="width:100%;height:100%;object-fit:cover">`:`<span style="font-size:12px;color:var(--mute);text-align:center">+ foto</span>`}<input type="file" accept="image/*" hidden data-fotoprenda></label><input class="grow" data-k="nombre" placeholder="Artículo" value="${esc(x.nombre||"")}" style="padding:10px;border:1px solid var(--line);border-radius:10px;font-size:16px"><input data-k="precio" type="number" step="0.01" placeholder="€" value="${esc(x.precio??"")}" style="width:80px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:16px"><button type="button" class="btn sm r" data-quita aria-label="Quitar artículo">×</button></div>
+ <input data-k="tallas" placeholder="Tallas separadas por comas" value="${esc((x.tallas||[]).join(","))}" style="width:100%;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:16px">
+ <input data-k="opciones" placeholder="Modelos o colores (opcional), separados por comas" value="${esc((x.opciones||[]).join(","))}" style="width:100%;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:16px">
+ <input data-k="nota" placeholder="Nota (tejido, fecha de entrega…)" value="${esc(x.nota||"")}" style="width:100%;margin-top:6px;padding:10px;border:1px solid var(--line);border-radius:10px;font-size:16px"></div>`}
+function formPedido(p){
+  $("pane").innerHTML=`<h2>${p?"Editar pedido":"Nuevo pedido"}</h2><form class="f" id="fP"><label>Título<input id="pT" required maxlength="80" value="${esc(p?.titulo||"")}" placeholder="Equipación 2027"></label><label>Descripción<textarea id="pD" maxlength="800" placeholder="Forma de pago, proveedor, cuándo llega…">${esc(p?.descripcion||"")}</textarea></label><label>Fecha límite<input type="date" id="pF" value="${esc(p?.fecha_limite||"")}"></label>
+  <div class="lbl" style="margin:4px 0">Artículos</div><div id="filas">${(p?.prendas||[]).map(filaPrenda).join("")}</div>
+  <button type="button" class="btn" id="pAdd">+ Añadir artículo en blanco</button>
+  <div class="lbl" style="margin:4px 0">Añadir rápido</div><div class="chips" style="flex-wrap:wrap">${PRESETS.map((x,i)=>`<button type="button" class="chip" data-pre="${i}">+ ${esc(x[0])}</button>`).join("")}</div>
+  <div class="muted">Los precios y tallas de «añadir rápido» son orientativos: cámbialos por los del proveedor.</div>
+  <div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">${p?"Guardar cambios":"Crear pedido"}</button></div></form>`;$("sheet").classList.add("on");
+  if(!p)$("filas").innerHTML=PRESETS.slice(0,3).map(x=>filaPrenda({nombre:x[0],precio:x[1],tallas:x[2].split(",")})).join("");
+  $("filas").onchange=async e=>{if(!("fotoprenda" in e.target.dataset))return;const f=e.target.files[0];if(!f)return;const fila=e.target.closest("[data-fila]");toast("Subiendo foto…");try{const url=await subir("fotos",await reducir(f,1000,.82),"jpg","image/jpeg");fila.querySelector('[data-k="foto"]').value=url;e.target.parentElement.querySelector("span,img")?.remove();e.target.parentElement.insertAdjacentHTML("afterbegin",`<img src="${esc(url)}" alt="" style="width:100%;height:100%;object-fit:cover">`);toast("Foto lista")}catch(err){toast(err.message)}};
+  $("pAdd").onclick=()=>$("filas").insertAdjacentHTML("beforeend",filaPrenda());
+  $("fP").onclick=e=>{const q=e.target.closest("[data-quita]");if(q){q.closest("[data-fila]").remove();return}const pr=e.target.closest("[data-pre]");if(pr){const x=PRESETS[+pr.dataset.pre];$("filas").insertAdjacentHTML("beforeend",filaPrenda({nombre:x[0],precio:x[1],tallas:x[2].split(",")}));toast(x[0]+" añadido")}};
+  $("fP").onsubmit=async e=>{e.preventDefault();const lst=t=>t.split(",").map(x=>x.trim()).filter(Boolean);
+    const prendas=[...$("filas").querySelectorAll("[data-fila]")].map(f=>{const v=k=>f.querySelector(`[data-k="${k}"]`).value.trim();return{nombre:v("nombre"),precio:v("precio")===""?null:+v("precio"),tallas:lst(v("tallas")),opciones:lst(v("opciones")),nota:v("nota")||null,foto:v("foto")||null}}).filter(x=>x.nombre);
+    if(!prendas.length){toast("Añade al menos un artículo");return}
+    const row={titulo:$("pT").value.trim(),descripcion:$("pD").value.trim()||null,fecha_limite:$("pF").value||null,prendas};
+    try{if(p)await upd("pedidos",p.id,row);else{const [n]=await ins("pedidos",{...row,autor:me.nombre});cerrar();await recargar("pedidos");location.hash="#pedido-"+n.id;return}cerrar();recargar("pedidos");toast("Pedido guardado")}catch(err){toast(err.message)}};
+}
+
+/* ---------- socios ---------- */
+function vSocios(){const yo=D.socios.find(s=>s.device===me.device);
+  $("view").innerHTML=`<h2>Socios</h2><div class="card"><h3>Mi ficha</h3><form class="f" id="fS" style="margin-top:8px"><div class="row">${yo?.foto?`<img src="${esc(yo.foto)}" alt="" style="width:64px;height:64px;border-radius:32px;object-fit:cover">`:""}<label class="btn sm" style="display:flex;align-items:center">Foto<input type="file" accept="image/*" hidden id="sFo"></label></div><label>Nombre<input id="sNo" required maxlength="40" value="${esc(yo?.nombre||me.nombre)}"></label><label>Mis bicis<input id="sBi" maxlength="100" value="${esc(yo?.bicis||"")}" placeholder="Orbea Orca, Specialized Levo…"></label><label>Modalidad preferida<select id="sMo">${["",...Object.keys(MOD)].map(m=>`<option ${yo?.modalidad===m?"selected":""}>${m}</option>`).join("")}</select></label><label>Cumpleaños (día y mes, sin año)<input id="sCu" placeholder="dd/mm" maxlength="5" inputmode="numeric" value="${esc(yo?.cumple?yo.cumple.split("-").reverse().join("/"):"")}"></label><label>Sobre mí<input id="sBo" maxlength="140" value="${esc(yo?.bio||"")}"></label><div class="muted">No pongas datos de salud ni teléfono: esto lo ve todo el club.</div><button class="btn p">Guardar ficha</button></form></div>
+  ${D.socios.filter(s=>s.device!==me.device).sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(s=>`<div class="card row">${s.foto?`<img src="${esc(s.foto)}" alt="" style="width:52px;height:52px;border-radius:26px;object-fit:cover">`:`<div style="width:52px;height:52px;border-radius:26px;background:#eaf4df;display:flex;align-items:center;justify-content:center;font-weight:700">${esc(s.nombre[0]||"?")}</div>`}<div class="grow"><b>${esc(s.nombre)}</b><div class="muted">${esc([s.modalidad,s.bicis].filter(Boolean).join(" · "))}</div>${s.bio?`<div style="font-size:14px">${esc(s.bio)}</div>`:""}</div></div>`).join("")}`;
+  let foto=yo?.foto||null;
+  $("sFo").onchange=async e=>{const f=e.target.files[0];if(!f)return;try{foto=await subir("fotos",await reducir(f,600,.8),"jpg","image/jpeg");toast("Foto lista, pulsa Guardar")}catch(err){toast(err.message)}};
+  $("fS").onsubmit=async e=>{e.preventDefault();const n=$("sNo").value.trim();try{await api("socios",{method:"POST",body:{device:me.device,nombre:n,foto,bicis:$("sBi").value.trim()||null,modalidad:$("sMo").value||null,bio:$("sBo").value.trim()||null,cumple:(m=>m?String(m[2]).padStart(2,"0")+"-"+String(m[1]).padStart(2,"0"):null)($("sCu").value.match(/^(\d{1,2})\/(\d{1,2})$/))},prefer:"resolution=merge-duplicates,return=representation"});me.nombre=n;LS("ccm-nombre",n);recargar("socios");toast("Ficha guardada")}catch(err){toast(err.message)}}}
+
+/* ---------- ajustes ---------- */
+function vAjustes(){$("view").innerHTML=`<h2>Ajustes</h2><div class="card f"><label>Tu nombre<input id="aN" value="${esc(me.nombre)}" maxlength="40"></label><button class="btn p" data-act="guardanombre">Guardar nombre</button></div>
+  <div class="card"><h3>Avisos al móvil</h3><p class="muted">${LS("ccm-push")?"Activados en este móvil.":"No activados en este móvil."}</p><a class="btn" href="#avisosapp" style="display:flex;align-items:center;justify-content:center;text-decoration:none">Instrucciones y prueba</a></div>
+  <div class="card f"><h3>Junta</h3><p class="muted" style="margin:0">Con el código de junta puedes editar o borrar lo que haya puesto cualquiera y abrir pedidos.</p>${me.junta?`<b>Modo junta activado</b><button class="btn" data-act="sinjunta">Salir del modo junta</button>`:`<input id="aJ" placeholder="Código de junta" autocomplete="off"><button class="btn" data-act="junta">Activar modo junta</button>`}</div>
+  <div class="card"><h3>Compartir la app</h3><button class="btn" data-act="invitar" style="width:100%">Invitar por WhatsApp</button></div>
+  <button class="btn r" data-act="salir" style="width:100%">Cerrar sesión en este móvil</button>`}
+
+/* ---------- acciones ---------- */
+const cerrar=()=>$("sheet").classList.remove("on");
+const confirmar=t=>window.confirm?window.confirm(t):true;
+async function setAsis(sid,estado,extra={}){const id=sid+":"+me.device,cur=D.asistencias.find(a=>a.id===id)||{};await ups("asistencias",{id,salida_id:sid,nombre:me.nombre,estado:estado||cur.estado,coche:cur.coche||false,plazas_coche:cur.plazas_coche||null,material:cur.material||null,...extra});await recargar("asistencias")}
+function ics(s){const d=s.fecha.replace(/-/g,""),h=(s.hora||"08:00").replace(":","")+"00",b=bar(s.almuerzo_id);
+  const t=["BEGIN:VCALENDAR","VERSION:2.0","PRODID:-//CC Montanejos//ES","BEGIN:VEVENT","UID:"+s.id+"@ccmontanejos","DTSTAMP:"+new Date().toISOString().replace(/[-:]/g,"").slice(0,15)+"Z","DTSTART;TZID=Europe/Madrid:"+d+"T"+h,"DURATION:PT5H","SUMMARY:"+s.modalidad+" · "+s.titulo,"LOCATION:"+(s.punto||"Montanejos").replace(/,/g,"\\,"),"DESCRIPTION:"+((b?"Almuerzo en "+b.nombre+". ":"")+location.href.split("#")[0]+"#salida-"+s.id).replace(/,/g,"\\,"),"BEGIN:VALARM","TRIGGER:-PT12H","ACTION:DISPLAY","DESCRIPTION:Mañana salida del club","END:VALARM","END:VEVENT","END:VCALENDAR"].join("\r\n");
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([t],{type:"text/calendar"}));a.download="salida-"+s.fecha+".ics";document.body.appendChild(a);a.click();a.remove()}
+function compartir(txt){if(navigator.share)navigator.share({text:txt}).catch(()=>{});else location.href="https://wa.me/?text="+encodeURIComponent(txt)}
+
+document.addEventListener("click",async e=>{
+  const go=e.target.closest("[data-go]");if(go&&!e.target.closest("button,a,input,label")){location.hash=go.dataset.go;return}
+  const t=e.target.closest("button,[data-close]");if(!t)return;
+  const sid=$("view").dataset.sid,s=D.salidas.find(x=>x.id===sid);
+  try{
+  if(t.dataset.close!==undefined)return cerrar();
+  if(t.dataset.mod){filtroMod=t.dataset.mod;return vSalidas()}
+  if(t.dataset.tb){tipoBar=t.dataset.tb;return vBares()}
+  if(t.dataset.src){$("lbImg").src=t.dataset.src;return $("lb").classList.add("on")}
+  if(t.dataset.asis)return setAsis(sid,t.dataset.asis);
+  if(t.dataset.voto){const[vid,o]=t.dataset.voto.split(":");await ups("votos",{id:vid+":"+me.device,votacion_id:vid,opcion:+o,autor:me.nombre});return recargar("votos")}
+  if(t.dataset.delc){await del("comentarios",t.dataset.delc);return recargar("comentarios")}
+  if(t.dataset.mm){modoMapa=t.dataset.mm;$("mmTxt").textContent="Toca en el mapa el sitio exacto.";return}
+  if(t.dataset.delz){await del("zonas",t.dataset.delz);return recargar("zonas")}
+  if(t.dataset.delf){await del("fuentes",t.dataset.delf);return recargar("fuentes")}
+  if(t.dataset.dela){await del("avisos",t.dataset.dela);return recargar("avisos")}
+  if(t.dataset.usar){formSalida(null);$("sRuta").value=t.dataset.usar;$("sRuta").onchange();return}
+  if(t.dataset.editr)return formRuta(ruta(t.dataset.editr));
+  if(t.dataset.fija){const f=D.fijas.find(x=>x.id===t.dataset.fija);await upd("fijas",f.id,{activa:f.activa===false});return recargar("fijas")}
+  if(t.dataset.delfija){if(!confirmar("¿Borrar esta salida fija? Las salidas ya creadas se quedan."))return;await del("fijas",t.dataset.delfija);return recargar("fijas")}
+  if(t.dataset.ev){const id=t.dataset.ev+":"+me.device;if(D.evento_apuntados.some(x=>x.id===id))await del("evento_apuntados",id);else await ins("evento_apuntados",{id,evento_id:t.dataset.ev,autor:me.nombre});return recargar("evento_apuntados")}
+  if(t.dataset.delev){await del("eventos",t.dataset.delev);return recargar("eventos")}
+  if(t.dataset.alm)return formAlm(t.dataset.alm);
+  if(t.dataset.tag)return formTag(t.dataset.tag,sid);
+  if(t.dataset.delvot){if(!confirmar("¿Borrar la encuesta?"))return;await del("votaciones",t.dataset.delvot);return recargar("votaciones")}
+  if(t.dataset.listabar)return formLista(t.dataset.listabar);
+  if(t.dataset.copialista){const lid=t.dataset.copialista,l=D.listas.find(x=>x.id===lid)||{fecha:D.salidas.find(x=>"sal-"+x.id===lid)?.fecha};const b=bar(l.bar_id||D.salidas.find(x=>"sal-"+x.id===lid)?.almuerzo_id);navigator.clipboard?.writeText(textoLista(l,b,D.lista_apuntados.filter(a=>a.lista_id===lid))).then(()=>toast("Lista copiada"));return}
+  if(t.dataset.cierra){const l=D.listas.find(x=>x.id===t.dataset.cierra);await upd("listas",l.id,{cerrada:!l.cerrada});return recargar("listas")}
+  if(t.dataset.dellista){if(!confirmar("¿Borrar la lista?"))return;await del("listas",t.dataset.dellista);location.hash="#bares";return recargar("listas")}
+  if(t.dataset.dell){await del("pedido_lineas",t.dataset.dell);return recargar("pedido_lineas")}
+  if(t.dataset.delped){if(!confirmar("¿Borrar el pedido y todo lo pedido?"))return;await del("pedidos",t.dataset.delped);location.hash="#pedidos";return recargar("pedidos")}
+  if(t.dataset.copiaped){const p=D.pedidos.find(x=>x.id===t.dataset.copiaped),ls=D.pedido_lineas.filter(l=>l.pedido_id===p.id);const res={};ls.forEach(l=>{const k=[l.prenda,l.opcion,l.talla].filter(Boolean).join(" · ");res[k]=(res[k]||0)+(l.cantidad||1)});navigator.clipboard?.writeText(p.titulo+"\n"+Object.entries(res).sort().map(([k,n])=>n+" × "+k).join("\n")+"\n\nPor socio:\n"+ls.map(l=>"· "+l.autor+": "+[l.prenda,l.opcion,l.talla].filter(Boolean).join(" ")+" ×"+(l.cantidad||1)+(l.nota?" ("+l.nota+")":"")).join("\n")).then(()=>toast("Resumen copiado"));return}
+  if(t.dataset.ped){const p=D.pedidos.find(x=>x.id===t.dataset.ped);await upd("pedidos",p.id,{abierto:!p.abierto});return recargar("pedidos")}
+  const a=t.dataset.act;if(!a)return;
+  ({nueva:()=>formSalida(null),editar:()=>formSalida(s),nuevobar:()=>formBar(null),editbar:()=>formBar(bar($("view").dataset.bid)),nuevaruta:()=>formRuta(null),nuevafija:formFija,nuevoevento:formEvento,nuevopedido:()=>formPedido(null),editpedido:()=>formPedido(D.pedidos.find(x=>x.id===$("view").dataset.pid)),nuevalista:()=>formLista(null),resumen:()=>formResumen(s),waresumen:()=>compartir(textoResumen(s)),nuevaencuesta:formEncuesta,
+   async delbar(){if(!confirmar("¿Borrar este sitio y sus reseñas?"))return;await del("bares",$("view").dataset.bid);location.hash="#bares";recargar("bares")},
+   async cancelar(){if(!confirmar("¿Cancelar la salida? Se avisará a todos."))return;await upd("salidas",sid,{estado:"cancelada"});avisar("cancelada",sid);recargar("salidas")},
+   async reactivar(){await upd("salidas",sid,{estado:"activa"});avisar("cambio",sid);recargar("salidas")},
+   async borrar(){if(!confirmar("¿Borrar la salida para siempre?"))return;await del("salidas",sid);location.hash="#salidas";recargar("salidas")},
+   async coche(){const cur=D.asistencias.find(x=>x.id===sid+":"+me.device);const n=window.prompt?prompt("¿Cuántas plazas libres llevas? (0 = no llevo coche)",cur?.plazas_coche||3):"3";if(n===null)return;await setAsis(sid,null,{coche:+n>0,plazas_coche:+n||null})},
+   async material(){$("pane").innerHTML=`<h2>¿Qué material llevas?</h2><div class="btns">${MATERIAL.map(m=>`<button class="btn" data-mat="${m}">${m}</button>`).join("")}</div><div class="btns" style="margin-top:10px"><button class="btn" data-mat="">Nada</button><button class="btn" data-close>Cerrar</button></div>`;$("sheet").classList.add("on")},
+   ics:()=>ics(s),
+   wa(){const b=bar(s.almuerzo_id);compartir(`🚴 ${s.modalidad}: ${s.titulo}\n📅 ${fDia(s.fecha)} a las ${s.hora||""}\n📍 ${s.punto||"Montanejos"}${s.km?"\n📏 "+s.km+" km"+(s.desnivel?" · "+s.desnivel+" m+":""):""}${b?"\n🥖 Almuerzo en "+b.nombre:""}\n👉 Apúntate: ${location.href.split("#")[0]}#salida-${s.id}`)},
+   async push(){try{await activarPush();toast("Avisos activados");vAvisosApp()}catch(err){$("pErr").textContent=err.message}},
+   async probar(){try{const r=await fetch(CFG.url+"/functions/v1/avisar",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.key,"x-club":me.club,"x-device":me.device},body:JSON.stringify({tipo:"prueba",club:me.club,device:me.device})});const j=await r.json();$("pErr").textContent=j.enviados?"Aviso enviado. Debería llegarte en unos segundos.":"No hay avisos activados en este móvil. Pulsa «Activar avisos» primero."}catch(_){$("pErr").textContent="No se pudo enviar la prueba."}},
+   async instalar(){if(deferredInstall){deferredInstall.prompt();deferredInstall=null}},
+   copiar(){navigator.clipboard?.writeText(location.href.split("#")[0]).then(()=>toast("Enlace copiado")).catch(()=>toast(location.href.split("#")[0]))},
+   nuevoaviso(){$("pane").innerHTML=`<h2>Publicar en el tablón</h2><form class="f" id="fA"><label>Título<input id="aT" required maxlength="80"></label><label>Texto<textarea id="aX" maxlength="1000"></textarea></label>${me.junta?`<label class="row"><input type="checkbox" id="aF" style="width:auto"> Fijar arriba</label>`:""}<div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Publicar</button></div></form>`;$("sheet").classList.add("on");$("fA").onsubmit=async ev=>{ev.preventDefault();await ins("avisos",{titulo:$("aT").value.trim(),texto:$("aX").value.trim()||null,fijado:!!$("aF")?.checked,autor:me.nombre});cerrar();recargar("avisos")}},
+   guardanombre(){me.nombre=$("aN").value.trim()||me.nombre;LS("ccm-nombre",me.nombre);toast("Nombre guardado")},
+   async junta(){const c=$("aJ").value.trim();const r=await fetch(CFG.url+"/rest/v1/rpc/es_junta",{method:"POST",headers:H({"x-junta":c}),body:"{}"}).then(r=>r.json()).catch(()=>false);if(r===true){me.junta=c;LS("ccm-junta",c);toast("Modo junta activado");vAjustes()}else toast("Código de junta incorrecto")},
+   sinjunta(){me.junta="";LS("ccm-junta",null);vAjustes()},
+   invitar(){compartir("🚴 App del Club Ciclista Montanejos: salidas, almuerzos y fotos.\n👉 "+location.href.split("#")[0]+"\nPídeme el código del club. Instálala en la pantalla de inicio para recibir los avisos de salidas.")},
+   salir(){LS("ccm-club",null);location.reload()}
+  })[a]?.();
+  }catch(err){toast(err.message)}
+});
+document.addEventListener("click",async e=>{const m=e.target.closest("[data-mat]");if(!m)return;const sid=$("view").dataset.sid;cerrar();await setAsis(sid,null,{material:m.dataset.mat||null})});
+document.addEventListener("submit",async e=>{if(e.target.id!=="fCom")return;e.preventDefault();const t=$("tCom").value.trim();if(!t)return;try{await ins("comentarios",{salida_id:$("view").dataset.sid,texto:t,autor:me.nombre});recargar("comentarios")}catch(err){toast(err.message)}});
+document.addEventListener("change",async e=>{if(!("fotos" in e.target.dataset))return;const files=[...e.target.files];if(!files.length)return;toast("Subiendo "+files.length+" foto"+(files.length>1?"s":"")+"…");
+  try{for(const f of files){const url=await subir("fotos",await reducir(f),"jpg","image/jpeg");await ins("fotos",{salida_id:e.target.dataset.fotos||null,url,autor:me.nombre})}await recargar("fotos");toast("Fotos subidas")}catch(err){toast(err.message)}});
+$("lbX").onclick=()=>$("lb").classList.remove("on");
+$("sheet").onclick=e=>{if(e.target.id==="sheet")cerrar()};
+$("bAjustes").onclick=()=>location.hash="#ajustes";
+let deferredInstall=null;window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();deferredInstall=e});
+
+/* ---------- entrada ---------- */
+async function entrar(club){
+  if(!CFG.url)throw new Error("La app aún no está configurada.");
+  const r=await fetch(CFG.url+"/rest/v1/rpc/es_socio",{method:"POST",headers:{apikey:CFG.key,"Content-Type":"application/json","x-club":club},body:"{}"});
+  if(!r.ok)throw new Error("No hay conexión. Prueba en un rato.");
+  if(await r.json()!==true)throw new Error("Ese no es el código del club.");
+  me.club=club;LS("ccm-club",club);$("gate").classList.add("off");
+  $("view").innerHTML=`<div class="empty">Cargando…</div>`;await cargar();
+  if(!D.socios.some(s=>s.device===me.device))api("socios",{method:"POST",body:{device:me.device,nombre:me.nombre},prefer:"resolution=ignore-duplicates"}).catch(()=>{});
+  route();
+}
+$("gNom").value=me.nombre;
+$("gForm").onsubmit=async e=>{e.preventDefault();me.nombre=$("gNom").value.trim();LS("ccm-nombre",me.nombre);$("gBtn").disabled=true;$("gErr").textContent="";try{await entrar($("gCod").value.trim().toLowerCase())}catch(err){$("gErr").textContent=err.message}$("gBtn").disabled=false};
+{const p=plataforma();if(p.ios&&!p.instalada){const g=$("gIos");g.hidden=false;g.innerHTML=p.safari?`<b>Para recibir avisos en iPhone</b>, instálala: botón Compartir › «Añadir a pantalla de inicio», y ábrela desde el icono.`:`<b>Para instalarla en iPhone</b>, ábrela en Safari (menú › Abrir en Safari) y luego Compartir › «Añadir a pantalla de inicio».`}}
+if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
+setInterval(()=>{if(!document.hidden&&me.club&&!$("sheet").classList.contains("on"))cargar().then(()=>{if(!document.activeElement||document.activeElement===document.body)route()})},120000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me.club&&!$("sheet").classList.contains("on"))cargar().then(route)});
+if(me.club&&me.nombre)entrar(me.club).catch(err=>{$("gErr").textContent=err.message});
+}
