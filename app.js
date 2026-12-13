@@ -290,30 +290,39 @@ function verFoto(id){const f=D.fotos.find(x=>String(x.id)===String(id));if(!f)re
       await recargar("fotos");verFoto(f.id);toast("Título guardado")}catch(err){toast(err.message)}}}
 
 /* ---------- Ciclofest · colaboración ---------- */
-const CUANDO={todo:["🎉","Todo el evento"],marcha:["🚴","Día de la marcha"],family:["👨‍👩‍👧","Día de la family"]};
+const CUANDO={todo:["🎉","Todo el evento"],inscripciones:["📝","Día de las inscripciones"],marcha:["🚴","Día de la marcha"],family:["👨‍👩‍👧","Día de la family"],furgoneta:["🚐","Furgoneta"],avituallamiento:["🍌","Avituallamiento"],cruces:["🚦","Cruces"],loquesea:["🙌","Lo que haga falta"]};
 const RELAC=["Yo","Familiar","Amigo/a","Compañero/a","Otro"];
+const cfKeys=c=>String(c.cuando||"").split(",").map(x=>x.trim()).filter(k=>CUANDO[k]);
 function vCiclofest(){
   const cs=D.colaboradores.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre,"es"));
-  const n=k=>cs.filter(c=>c.cuando===k).length;
-  let h=`<div class="cfhead"><div class="cft">🎉 Ciclofest</div><div class="cfs">Colaboración</div><p>Apúntate tú y apunta a familiares y amigos que quieran echar una mano: todo el evento, el día de la marcha o el día de la family.</p>
-  <div class="cfnum">${Object.entries(CUANDO).map(([k,[e,t]])=>`<div><b>${n(k)}</b><span>${e} ${t}</span></div>`).join("")}</div><div class="cftot">${cs.length} colaborador${cs.length===1?"":"es"} en total</div></div>
+  const en=k=>cs.filter(c=>cfKeys(c).includes(k));
+  const yaYo=cs.some(c=>c.device===me.device&&c.relacion==="Yo");
+  let h=`<div class="cfhead"><div class="cft">🎉 Ciclofest</div><div class="cfs">Colaboración</div><p>Apúntate tú y apunta a familiares y amigos que quieran echar una mano. Marca todo el evento o solo las cosas en las que puede ayudar.</p>
+  <div class="cfnum">${Object.entries(CUANDO).map(([k,[e,t]])=>`<div><b>${en(k).length}</b><span>${e} ${t}</span></div>`).join("")}</div><div class="cftot">${cs.length} colaborador${cs.length===1?"":"es"} en total</div></div>
   <div class="card"><h3>Apuntar a alguien</h3><form class="f" id="fCf" style="margin-top:8px">
-   <label>Nombre y apellidos<input id="cfN" required maxlength="60" placeholder="Nombre y apellidos" value="${cs.some(c=>c.device===me.device&&c.relacion==="Yo")?"":esc(me.nombre)}"></label>
-   <div class="two"><label>¿Quién es?<select id="cfR">${RELAC.map(r=>`<option ${r==="Yo"&&!cs.some(c=>c.device===me.device&&c.relacion==="Yo")?"selected":""}>${r}</option>`).join("")}</select></label>
-   <label>¿Cuándo colabora?<select id="cfC">${Object.entries(CUANDO).map(([k,[e,t]])=>`<option value="${k}">${e} ${t}</option>`).join("")}</select></label></div>
-   <label>Notas (opcional)<input id="cfX" maxlength="120" placeholder="Solo por la mañana, lleva furgoneta, avituallamiento…"></label>
+   <label>Nombre y apellidos<input id="cfN" required maxlength="60" placeholder="Nombre y apellidos" value="${yaYo?"":esc(me.nombre)}"></label>
+   <label>¿Quién es?<select id="cfR">${RELAC.map(r=>`<option ${r==="Yo"&&!yaYo?"selected":""} ${r==="Familiar"&&yaYo?"selected":""}>${r}</option>`).join("")}</select></label>
+   <div><div style="font-size:14px;font-weight:600;margin-bottom:6px">¿En qué colabora? (marca una o varias)</div><div class="cfchk">${Object.entries(CUANDO).map(([k,[e,t]])=>`<label class="${k==="todo"?"cftodo":""}"><input type="checkbox" value="${k}"><span>${e} ${t}</span></label>`).join("")}</div></div>
+   <label>Notas (opcional)<input id="cfX" maxlength="120" placeholder="Solo por la mañana, tiene furgoneta grande…"></label>
    <p class="err" id="cfE"></p><button class="btn p">Apuntar</button></form></div>`;
-  for(const [k,[e,t]] of Object.entries(CUANDO)){const l=cs.filter(c=>c.cuando===k);if(!l.length)continue;
+  for(const [k,[e,t]] of Object.entries(CUANDO)){const l=en(k);if(!l.length)continue;
     h+=`<h2>${e} ${t} · ${l.length}</h2><div class="card">${l.map(c=>`<div class="row sp cm" style="align-items:center"><span><b>${esc(c.nombre)}</b>${c.relacion&&c.relacion!=="Yo"?` <span class="muted">· ${esc(c.relacion)}${c.autor?" de "+esc(c.autor):""}</span>`:""}${c.notas?`<br><span class="muted" style="font-size:13px">${esc(c.notas)}</span>`:""}</span>${puedo(c)?`<button class="btn sm r" data-delcf="${esc(c.id)}" aria-label="Quitar">✕</button>`:""}</div>`).join("")}</div>`}
   if(cs.length)h+=`<button class="btn" id="cfWa" style="width:100%;margin-top:6px">Compartir la lista por WhatsApp</button>`;
   $("view").innerHTML=h;
+  const chks=[...document.querySelectorAll(".cfchk input")],todo=chks.find(x=>x.value==="todo");
+  const sync=()=>chks.forEach(x=>{if(x!==todo){x.disabled=todo.checked;if(todo.checked)x.checked=false;x.parentElement.classList.toggle("off",todo.checked)}x.parentElement.classList.toggle("on",x.checked)});
+  chks.forEach(x=>x.onchange=sync);
   $("cfR").onchange=()=>{if($("cfR").value!=="Yo"&&$("cfN").value===me.nombre)$("cfN").value="";if($("cfR").value==="Yo"&&!$("cfN").value)$("cfN").value=me.nombre};
-  $("fCf").onsubmit=async e=>{e.preventDefault();const nom=$("cfN").value.trim().replace(/\s+/g," ");
+  $("fCf").onsubmit=async e=>{e.preventDefault();const nom=$("cfN").value.trim().replace(/\s+/g," ");const sel=chks.filter(x=>x.checked).map(x=>x.value);
     if(nom.split(" ").length<2){$("cfE").textContent="Pon nombre y apellidos.";return}
-    if(D.colaboradores.some(c=>c.nombre.toLowerCase()===nom.toLowerCase()&&c.cuando===$("cfC").value)){$("cfE").textContent="Esa persona ya está apuntada ahí.";return}
-    try{await ins("colaboradores",{nombre:nom,relacion:$("cfR").value,cuando:$("cfC").value,notas:$("cfX").value.trim()||null,autor:me.nombre});await recargar("colaboradores");toast("¡Apuntado! Gracias 🙌")}catch(err){$("cfE").textContent=err.message}};
-  $("view").querySelectorAll("[data-delcf]").forEach(b=>b.onclick=async()=>{if(!confirmar("¿Quitar de la lista?"))return;try{await del("colaboradores",b.dataset.delcf);await recargar("colaboradores")}catch(err){toast(err.message)}});
-  if($("cfWa"))$("cfWa").onclick=()=>{const txt="🎉 *Ciclofest · Colaboradores*\n"+Object.entries(CUANDO).map(([k,[e,t]])=>{const l=cs.filter(c=>c.cuando===k);return l.length?`\n${e} *${t}* (${l.length})\n`+l.map(c=>"· "+c.nombre+(c.notas?" ("+c.notas+")":"")).join("\n"):""}).join("\n")+`\n\nTotal: ${cs.length}. Apúntate en la app: ${location.href.split("#")[0]}#ciclofest`;
+    if(!sel.length){$("cfE").textContent="Marca al menos una cosa en la que colabora.";return}
+    const ya=D.colaboradores.find(c=>c.nombre.toLowerCase()===nom.toLowerCase());
+    try{if(ya&&puedo(ya)){await upd("colaboradores",ya.id,{cuando:sel.join(","),relacion:$("cfR").value,notas:$("cfX").value.trim()||ya.notas||null});toast("Actualizado 🙌")}
+      else if(ya){$("cfE").textContent="Esa persona ya está apuntada por "+(ya.autor||"otro socio")+".";return}
+      else{await ins("colaboradores",{nombre:nom,relacion:$("cfR").value,cuando:sel.join(","),notas:$("cfX").value.trim()||null,autor:me.nombre});toast("¡Apuntado! Gracias 🙌")}
+      await recargar("colaboradores")}catch(err){$("cfE").textContent=err.message}};
+  $("view").querySelectorAll("[data-delcf]").forEach(b=>b.onclick=async()=>{if(!confirmar("¿Quitar de la lista de colaboradores?"))return;try{await del("colaboradores",b.dataset.delcf);await recargar("colaboradores")}catch(err){toast(err.message)}});
+  if($("cfWa"))$("cfWa").onclick=()=>{const txt="🎉 *Ciclofest · Colaboradores*\n"+Object.entries(CUANDO).map(([k,[e,t]])=>{const l=en(k);return l.length?`\n${e} *${t}* (${l.length})\n`+l.map(c=>"· "+c.nombre+(c.notas?" ("+c.notas+")":"")).join("\n"):""}).join("\n")+`\n\nTotal: ${cs.length}. Apúntate en la app: ${location.href.split("#")[0]}#ciclofest`;
     if(navigator.share){navigator.share({text:txt}).catch(()=>{});return}location.href="https://wa.me/?text="+encodeURIComponent(txt)};
 }
 
