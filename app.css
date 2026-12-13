@@ -165,3 +165,4 @@ canvas.prof{width:100%;height:70px;display:block}
 .devtag{background:#1a1d1a;color:#ffd54f;font-weight:800;font-size:12px;letter-spacing:1px;padding:5px 9px;border-radius:10px;text-decoration:none}
 .devon{display:block;text-align:center;margin-top:22px;background:#1a1d1a;color:#ffd54f;border-radius:14px;padding:12px;font-weight:700;text-decoration:none}
 .aquimk{font-size:36px;line-height:40px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))}
+.locbtn{position:absolute;right:10px;bottom:28px;z-index:500;width:46px;height:46px;border-radius:23px;border:0;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.3);font-size:24px;color:#1e6fd9;cursor:pointer}

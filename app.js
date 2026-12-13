@@ -156,7 +156,11 @@ function formRapida(){
 }
 
 /* ---------- emergencia ---------- */
-function posicion(){return new Promise((ok,ko)=>{if(!navigator.geolocation)return ko(new Error("Este móvil no da la ubicación."));navigator.geolocation.getCurrentPosition(p=>ok([+p.coords.latitude.toFixed(6),+p.coords.longitude.toFixed(6),Math.round(p.coords.accuracy)]),e=>ko(new Error(e.code===1?"No has dado permiso de ubicación a la app.":"No se ha podido saber dónde estás. Prueba al aire libre.")),{enableHighAccuracy:true,timeout:15000,maximumAge:60000})})}
+const ERR_UBI=e=>{const ios=/iPhone|iPad|iPod/.test(navigator.userAgent);return e&&e.code===1?(ios?"El iPhone no deja a la app usar tu ubicación. Ve a Ajustes › Privacidad y seguridad › Localización › activa la Localización y, en «Sitios web de Safari», elige «Al usar la app». Después cierra la app y vuelve a abrirla.":"El móvil no deja a la app usar tu ubicación. Activa la ubicación del móvil y, en el candado de la barra de direcciones o en Ajustes › Aplicaciones › Chrome › Permisos, permite la ubicación."):"No se ha podido saber dónde estás. Comprueba que la ubicación del móvil está activada y prueba al aire libre."};
+function posicion(){return new Promise((ok,ko)=>{if(!navigator.geolocation)return ko(new Error("Este móvil no da la ubicación."));
+  const fin=p=>ok([+p.coords.latitude.toFixed(6),+p.coords.longitude.toFixed(6),Math.round(p.coords.accuracy)]);
+  navigator.geolocation.getCurrentPosition(fin,e=>{if(e.code===1)return ko(new Error(ERR_UBI(e)));
+    navigator.geolocation.getCurrentPosition(fin,e2=>ko(new Error(ERR_UBI(e2))),{enableHighAccuracy:true,timeout:20000,maximumAge:0})},{enableHighAccuracy:false,timeout:8000,maximumAge:300000})})}
 function vSOS(){
   $("pane").innerHTML=`<h2 style="color:#b3261e">Emergencia</h2>
   <a class="sosbig" href="tel:112">📞 Llamar al 112</a>
@@ -181,16 +185,18 @@ const AQPH={peligro:"Bajada con piedra suelta, curva cerrada…",perros:"Masía 
 async function marcarAqui(){
   if((location.hash||"").slice(1)!=="mapa"){location.hash="#mapa";setTimeout(marcarAqui,400);return}
   if(!mapa)return;
-  const pn=$("aquiPanel");pn.hidden=false;pn.innerHTML=`<div class="muted">📡 Buscando dónde estás…</div>`;pn.scrollIntoView({behavior:"smooth",block:"nearest"});
+  const pn=$("aquiPanel");pn.hidden=false;pn.innerHTML=`<div class="muted">📡 Buscando dónde estás… (la primera vez el móvil te pedirá permiso: dale a «Permitir»)</div>`;$("mapG").scrollIntoView({behavior:"smooth",block:"start"});toast("Buscando tu ubicación…");
   let ll,txt;
   try{const[la,lo,ac]=await posicion();ll=[la,lo];txt=`📍 Estás aquí (±${ac} m). Si no es el sitio exacto, arrastra el punto o toca en el mapa.`}
-  catch(err){const c=mapa.getCenter();ll=[c.lat,c.lng];txt=err.message+" Toca en el mapa el sitio exacto."}
+  catch(err){const c=mapa.getCenter();ll=[c.lat,c.lng];txt="⚠️ "+err.message+" Mientras tanto, puedes tocar en el mapa el sitio exacto."}
   if(!mapa)return;
   if(aquiMk)aquiMk.remove();
   aquiMk=L.marker(ll,{draggable:true,zIndexOffset:1000,icon:L.divIcon({className:"",html:'<div class="aquimk">📍</div>',iconSize:[40,40],iconAnchor:[20,38]})}).addTo(mapa);
   mapa.setView(ll,16);modoMapa="aqui";
+  let movido=false;aquiMk.on("dragstart",()=>movido=true);mapa.on("click",()=>movido=true);
+  if(navigator.geolocation){const wid=navigator.geolocation.watchPosition(p=>{if(!aquiMk||movido||!mapa)return;const q=[p.coords.latitude,p.coords.longitude];aquiMk.setLatLng(q);mapa.setView(q,Math.max(mapa.getZoom(),16));const t=$("aqTxt");if(t)t.textContent="📍 Estás aquí (±"+Math.round(p.coords.accuracy)+" m). Si no es el sitio exacto, arrastra el punto o toca en el mapa."},()=>{},{enableHighAccuracy:true,maximumAge:0,timeout:30000});setTimeout(()=>navigator.geolocation.clearWatch(wid),30000)}
   const ma=new Date();ma.setDate(ma.getDate()+7);
-  pn.innerHTML=`<div style="font-size:14px;margin-bottom:8px">${esc(txt)}</div><form class="f" id="fAq">
+  pn.innerHTML=`<div id="aqTxt" style="font-size:14px;margin-bottom:8px">${esc(txt)}</div><form class="f" id="fAq">
    <label>¿Qué hay aquí?<select id="aqT">${AQUI.map(([g,os])=>`<optgroup label="${g}">${os.map(([k,t])=>`<option value="${k}">${t}</option>`).join("")}</optgroup>`).join("")}</select></label>
    <label id="aqLN">Nombre o aviso concreto<input id="aqX" maxlength="140" placeholder="${esc(AQPH.peligro)}"></label>
    <label id="aqLC">Válido hasta (vacío = siempre)<input type="date" id="aqC" value="${isoOf(ma)}"></label>
@@ -527,7 +533,7 @@ function formBar(b,ll){
 /* ---------- mapa general ---------- */
 let modoMapa=null;
 function vMapa(){
-  $("view").innerHTML=`<button class="btn p" data-act="aqui" style="width:100%;min-height:48px;margin-bottom:8px">📍 Marcar donde estoy (fuente, peligro…)</button><div class="chips" style="margin-bottom:8px"><button class="chip" data-mm="zona">+ Aviso de zona</button><button class="chip" data-mm="fuente">+ Fuente</button><button class="chip" data-mm="bar">+ Bar</button></div><div class="muted" id="mmTxt" style="margin-bottom:6px">Almuerzos en verde, cerveza en amarillo, fuentes en azul, avisos en rojo y puntos de interés en morado.</div><div class="mapbig" id="mapG"></div><div class="card" id="aquiPanel" hidden style="margin-top:10px"></div>`;
+  $("view").innerHTML=`<button class="btn p" data-act="aqui" style="width:100%;min-height:48px;margin-bottom:8px">📍 Marcar donde estoy (fuente, peligro…)</button><div class="chips" style="margin-bottom:8px"><button class="chip" data-mm="zona">+ Aviso de zona</button><button class="chip" data-mm="fuente">+ Fuente</button><button class="chip" data-mm="bar">+ Bar</button></div><div class="muted" id="mmTxt" style="margin-bottom:6px">Almuerzos en verde, cerveza en amarillo, fuentes en azul, avisos en rojo y puntos de interés en morado.</div><div style="position:relative"><div class="mapbig" id="mapG"></div><button class="locbtn" data-act="yo" aria-label="Ir a mi ubicación">◎</button></div><div class="card" id="aquiPanel" hidden style="margin-top:10px"></div>`;
   mapa=nuevoMapa($("mapG"),MONTANEJOS,10);if(!mapa)return;
   D.bares.filter(b=>b.lat).forEach(b=>L.marker([b.lat,b.lon],{icon:pin(b.tipo==="cerveza"?"#e8a317":"#72b43a",esc(b.nombre))}).addTo(mapa).on("click",()=>location.hash="#bar-"+b.id));
   D.fuentes.filter(f=>f.lat).forEach(f=>L.marker([f.lat,f.lon],{icon:pin("#1e6fd9","💧 "+esc(f.nombre))}).addTo(mapa).bindPopup(`<b>${esc(f.nombre)}</b><br>${esc(f.notas||"")}${puedo(f)?`<br><button data-delf="${esc(f.id)}">Borrar</button>`:""}`));
@@ -721,7 +727,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.copiaped){const p=D.pedidos.find(x=>x.id===t.dataset.copiaped),ls=D.pedido_lineas.filter(l=>l.pedido_id===p.id);const res={};ls.forEach(l=>{const k=[l.prenda,l.opcion,l.talla].filter(Boolean).join(" · ");res[k]=(res[k]||0)+(l.cantidad||1)});navigator.clipboard?.writeText(p.titulo+"\n"+Object.entries(res).sort().map(([k,n])=>n+" × "+k).join("\n")+"\n\nPor socio:\n"+ls.map(l=>"· "+l.autor+": "+[l.prenda,l.opcion,l.talla].filter(Boolean).join(" ")+" ×"+(l.cantidad||1)+(l.nota?" ("+l.nota+")":"")).join("\n")).then(()=>toast("Resumen copiado"));return}
   if(t.dataset.ped){const p=D.pedidos.find(x=>x.id===t.dataset.ped);await upd("pedidos",p.id,{abierto:!p.abierto});return recargar("pedidos")}
   const a=t.dataset.act;if(!a)return;
-  ({rapida:()=>formRapida(),sos:()=>vSOS(),aqui:()=>marcarAqui(),nueva:()=>formSalida(null),editar:()=>formSalida(s),nuevobar:()=>formBar(null),editbar:()=>formBar(bar($("view").dataset.bid)),nuevaruta:()=>formRuta(null),nuevafija:formFija,nuevoevento:formEvento,nuevopedido:()=>formPedido(null),editpedido:()=>formPedido(D.pedidos.find(x=>x.id===$("view").dataset.pid)),nuevalista:()=>formLista(null),resumen:()=>formResumen(s),waresumen:()=>compartir(textoResumen(s)),nuevaencuesta:formEncuesta,
+  ({yo:async()=>{if(!mapa)return;toast("Buscando tu ubicación…");try{const[la,lo]=await posicion();if(mapa){mapa.setView([la,lo],15);L.circleMarker([la,lo],{radius:8,color:"#fff",weight:3,fillColor:"#1e6fd9",fillOpacity:1}).addTo(mapa)}}catch(err){toast(err.message)}},rapida:()=>formRapida(),sos:()=>vSOS(),aqui:()=>marcarAqui(),nueva:()=>formSalida(null),editar:()=>formSalida(s),nuevobar:()=>formBar(null),editbar:()=>formBar(bar($("view").dataset.bid)),nuevaruta:()=>formRuta(null),nuevafija:formFija,nuevoevento:formEvento,nuevopedido:()=>formPedido(null),editpedido:()=>formPedido(D.pedidos.find(x=>x.id===$("view").dataset.pid)),nuevalista:()=>formLista(null),resumen:()=>formResumen(s),waresumen:()=>compartir(textoResumen(s)),nuevaencuesta:formEncuesta,
    async delbar(){if(!confirmar("¿Borrar este sitio y sus reseñas?"))return;await del("bares",$("view").dataset.bid);location.hash="#bares";recargar("bares")},
    async cancelar(){if(!confirmar("¿Cancelar la salida? Se avisará a todos."))return;await upd("salidas",sid,{estado:"cancelada"});avisar("cancelada",sid);recargar("salidas")},
    async reactivar(){await upd("salidas",sid,{estado:"activa"});avisar("cambio",sid);recargar("salidas")},
