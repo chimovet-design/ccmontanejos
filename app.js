@@ -132,6 +132,10 @@ function avatares(sid,max=5,tam=30){const vs=asis(sid).filter(a=>a.estado==="voy
 const SINALM="Sin almuerzo";const TAGSA="[sin almuerzo]";const sinAlm=x=>x?.almuerzo_txt===SINALM||String(x?.notas||"").startsWith(TAGSA);const notasL=n=>String(n||"").replace(TAGSA,"").trim();
 async function guardaSalida(id,row){const go=r=>id?upd("salidas",id,r):ins("salidas",r);try{return await go(row)}catch(err){if(!("almuerzo_txt" in row)||!/almuerzo_txt|column|schema/i.test(err.message))throw err;const r={...row};const sin=r.almuerzo_txt===SINALM;delete r.almuerzo_txt;r.notas=(sin?TAGSA+" ":"")+notasL(r.notas);r.notas=r.notas.trim()||null;return await go(r)}}
 const segAlm=(id,con)=>`<div class="seg" id="${id}" style="grid-template-columns:repeat(2,minmax(0,1fr))"><button type="button" data-al="1" class="${con?"on":""}">🥖 Con almuerzo</button><button type="button" data-al="0" class="${con?"":"on"}">🚴 Sin almuerzo</button></div>`;
+const PUNTOS_SAL=["Pl. España","Fuente del León","Xauen","Gasolinera"];
+const normP=v=>{const t=String(v||"").trim();return t==="Pl. España, Montanejos"?"Pl. España":t};
+function selPunto(id,val){const v=normP(val||PUNTOS_SAL[0]),otro=!PUNTOS_SAL.includes(v);return `<label>Punto de salida<select id="${id}S" onchange="document.getElementById('${id}').hidden=this.value!=='__otro';if(this.value==='__otro')document.getElementById('${id}').focus()">${PUNTOS_SAL.map(p=>`<option ${p===v?"selected":""}>${p}</option>`).join("")}<option value="__otro" ${otro?"selected":""}>Otro sitio…</option></select></label><input id="${id}" maxlength="100" placeholder="Escribe el punto de salida" value="${otro?esc(v):""}" ${otro?"":"hidden"}>`}
+const valPunto=id=>{const s=document.getElementById(id+"S").value;return s==="__otro"?(document.getElementById(id).value.trim()||PUNTOS_SAL[0]):s};
 const COLN=["#2e7d32","#1e6fd9","#e08a00","#c62828"];
 function htmlAvisosWx(R,corto){if(!R)return "";if(R.fuera)return `<div class="muted">La previsión aparece unos 15 días antes.</div>`;
   if(!R.avisos.length)return `<div class="wxok">✅ Sin avisos de tiempo para esa salida.</div>`;
@@ -154,7 +158,7 @@ function formRapida(){
   <div class="seg" id="segDia" style="grid-template-columns:repeat(3,minmax(0,1fr))"><button type="button" data-d="${fM}" class="on">Mañana</button><button type="button" data-d="${fH}">Hoy</button><button type="button" data-d="otro">Otro día</button></div>
   <input type="date" id="rFec" value="${fM}" hidden>
   <div class="two"><label>Hora<input type="time" id="rHor" value="08:00"></label><label>Km (aprox.)<input id="rKm" type="number" inputmode="decimal" placeholder="40"></label></div>
-  <label>Salimos desde<input id="rPun" maxlength="100" value="Pl. España, Montanejos"></label>
+  ${selPunto("rPun","").replace("Punto de salida","Salimos desde")}
   <label>Ruta del club (opcional)<select id="rRuta"><option value="">— A la aventura —</option>${rutas.map(r=>`<option value="${esc(r.id)}">${esc(r.nombre)}${r.km?" · "+esc(r.km)+" km":""}</option>`).join("")}</select></label>
   ${segAlm("rSegAlm",false)}<label id="rAlmL" hidden>¿Dónde almorzamos?<select id="rAlm"><option value="">Por decidir</option>${D.bares.filter(b=>b.tipo!=="cerveza").sort((a,b)=>a.nombre.localeCompare(b.nombre)).map(b=>`<option value="${esc(b.id)}">${esc(b.nombre)} · ${esc(b.pueblo||"")}</option>`).join("")}</select></label>
   <label>Algo más (opcional)<input id="rNot" maxlength="140" placeholder="Ritmo tranquilo, almuerzo en Cirat…"></label>
@@ -168,7 +172,7 @@ function formRapida(){
   wxVivo(()=>{const r=ruta($("rRuta").value);return{fecha:$("rFec").value,hora:$("rHor").value,km:$("rKm").value||r?.km,modalidad:F.mod,gpx_url:r?.gpx_url||null,ruta_id:$("rRuta").value}},["rFec","rHor","rKm","rRuta","segMod","segDia"]);
   $("fRap").onsubmit=async e=>{e.preventDefault();$("rOk").disabled=true;$("rErr").textContent="";
     const r=ruta($("rRuta").value);
-    const row={modalidad:F.mod,ruta_id:r?.id||null,titulo:r?r.nombre:"Salida de "+me.nombre,fecha:$("rFec").value,hora:$("rHor").value,punto:$("rPun").value.trim(),km:$("rKm").value||r?.km||null,desnivel:r?.desnivel||null,gpx_url:r?.gpx_url||null,enlace:r?.enlace||null,almuerzo_id:F.alm?($("rAlm").value||null):null,almuerzo_txt:F.alm?null:SINALM,notas:$("rNot").value.trim()||null};
+    const row={modalidad:F.mod,ruta_id:r?.id||null,titulo:r?r.nombre:"Salida de "+me.nombre,fecha:$("rFec").value,hora:$("rHor").value,punto:valPunto("rPun"),km:$("rKm").value||r?.km||null,desnivel:r?.desnivel||null,gpx_url:r?.gpx_url||null,enlace:r?.enlace||null,almuerzo_id:F.alm?($("rAlm").value||null):null,almuerzo_txt:F.alm?null:SINALM,notas:$("rNot").value.trim()||null};
     try{const [n]=await guardaSalida(null,{...row,autor:me.nombre});await ins("asistencias",{id:n.id+":"+me.device,salida_id:n.id,nombre:me.nombre,estado:"voy"});avisar("nueva",n.id);
       cerrar();await recargar("salidas","asistencias");location.hash="#salida-"+n.id;toast("Publicada. Se ha avisado al club.")}catch(err){$("rErr").textContent="No se pudo publicar: "+err.message}$("rOk").disabled=false};
 }
@@ -421,7 +425,7 @@ function formSalida(s){
   <label>Ruta del club (opcional)<select id="sRuta"><option value="">— Ninguna / ruta nueva —</option>${rutas.map(r=>`<option value="${esc(r.id)}" ${s?.ruta_id===r.id?"selected":""}>${esc(r.nombre)}</option>`).join("")}</select></label>
   <label>Nombre de la salida<input id="sTit" required maxlength="80" value="${esc(s?.titulo||"")}" placeholder="La O, Pistas del Mijares…"></label>
   <div class="two"><label>Día<input type="date" id="sFec" required value="${esc(s?.fecha||hoyISO())}"></label><label>Hora<input type="time" id="sHor" value="${esc(s?.hora||"08:00")}"></label></div>
-  <label>Punto de salida<input id="sPun" maxlength="100" value="${esc(s?.punto||"Pl. España, Montanejos")}"></label>
+  ${selPunto("sPun",s?.punto)}
   <div class="two"><label>Km<input id="sKm" type="number" inputmode="decimal" value="${esc(s?.km||"")}"></label><label>Desnivel (m)<input id="sDes" type="number" inputmode="numeric" value="${esc(s?.desnivel||"")}"></label></div>
   <div class="two"><label>Nivel<select id="sNiv">${["","Suave","Medio","Duro"].map(n=>`<option ${s?.nivel===n?"selected":""}>${n}</option>`).join("")}</select></label><label>Ritmo<input id="sRit" maxlength="40" value="${esc(s?.ritmo||"")}" placeholder="25 km/h, tranquilo…"></label></div>
   <label>Ruta en GPX (desde Strava, Wikiloc, Garmin…)<input type="file" id="sGpx" accept=".gpx,application/gpx+xml,application/xml,text/xml"></label>
@@ -444,7 +448,7 @@ function formSalida(s){
   $("segAlm").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.alm=b.dataset.al==="1";[...$("segAlm").children].forEach(x=>x.classList.toggle("on",x===b));$("almBox").hidden=!F.alm};
   wxVivo(()=>({fecha:$("sFec").value,hora:$("sHor").value,km:$("sKm").value,modalidad:F.mod,gpx_url:F.gpx,ruta_id:$("sRuta").value,almuerzo_id:F.alm?$("sAlm").value:null}),["sFec","sHor","sKm","sRuta","sGpx","segMod"]);
   $("fSal").onsubmit=async e=>{e.preventDefault();$("sOk").disabled=true;$("sErr").textContent="";
-    const row={modalidad:F.mod,ruta_id:$("sRuta").value||null,titulo:$("sTit").value.trim(),fecha:$("sFec").value,hora:$("sHor").value,punto:$("sPun").value.trim(),km:$("sKm").value||null,desnivel:$("sDes").value||null,nivel:$("sNiv").value||null,ritmo:$("sRit").value.trim()||null,gpx_url:F.gpx,enlace:safeUrl($("sEnl").value.trim())||null,almuerzo_id:F.alm?($("sAlm").value||null):null,almuerzo_txt:F.alm?(sinAlm(F.id&&D.salidas.find(x=>x.id===F.id))?null:(D.salidas.find(x=>x.id===F.id)?.almuerzo_txt||null)):SINALM,cerveza_id:$("sCer").value||null,livetrack:safeUrl($("sLiv").value.trim())||null,plazas:$("sPlz").value||null,notas:$("sNot").value.trim()||null};
+    const row={modalidad:F.mod,ruta_id:$("sRuta").value||null,titulo:$("sTit").value.trim(),fecha:$("sFec").value,hora:$("sHor").value,punto:valPunto("sPun"),km:$("sKm").value||null,desnivel:$("sDes").value||null,nivel:$("sNiv").value||null,ritmo:$("sRit").value.trim()||null,gpx_url:F.gpx,enlace:safeUrl($("sEnl").value.trim())||null,almuerzo_id:F.alm?($("sAlm").value||null):null,almuerzo_txt:F.alm?(sinAlm(F.id&&D.salidas.find(x=>x.id===F.id))?null:(D.salidas.find(x=>x.id===F.id)?.almuerzo_txt||null)):SINALM,cerveza_id:$("sCer").value||null,livetrack:safeUrl($("sLiv").value.trim())||null,plazas:$("sPlz").value||null,notas:$("sNot").value.trim()||null};
     if(F.lat){row.lat=F.lat;row.lon=F.lon}
     try{let sid;
       if(F.id){const old=D.salidas.find(x=>x.id===F.id);await guardaSalida(F.id,row);sid=F.id;const cambio=old.fecha!==row.fecha||old.hora!==row.hora||old.punto!==row.punto;if(cambio)avisar("cambio",sid)}
