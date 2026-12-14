@@ -43,7 +43,7 @@ function marcaLeido(id){const s=leidos();const ya=s.has(id);s.add(id);LS("tabLei
 const nSocios=()=>D.socios.filter(x=>!String(x.device).startsWith("pre-")).length;
 const fCorta=f=>parseD(f).toLocaleDateString("es-ES",{day:"numeric",month:"long"});
 const sinLeer=()=>{const lim=new Date(Date.now()-30*864e5).toISOString(),l=leidos(),vis=LS("tabVisto")||"";return D.avisos.filter(x=>x.creado>lim&&x.creado>vis&&x.device!==me.device&&!l.has(x.id))};
-let vistoHecho=false;function marcarVisto(){if(vistoHecho||!me.device)return;vistoHecho=true;api("rpc/marcar_visto",{method:"POST",body:{}}).catch(()=>{})}
+let vistoHecho=false;function marcarVisto(){if(vistoHecho||!me.device)return;vistoHecho=true;api("rpc/marcar_visto",{method:"POST",body:{}}).catch(()=>{});if(me.dev)api("rpc/registrar_dev",{method:"POST",body:{}}).catch(()=>{})}
 function avisaNuevo(tipo,r){const id=Array.isArray(r)?r[0]?.id:r?.id;if(id)fetch(CFG.url+"/functions/v1/avisar",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.key,"x-club":me.club,"x-device":me.device},body:JSON.stringify({tipo,aviso_id:id})}).catch(()=>{});return r}
 const puedo=row=>row&&(row.device===me.device||!!me.junta);
 

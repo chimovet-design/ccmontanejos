@@ -56,4 +56,8 @@ jobs:
             echo "Última revisión automática: $(date -u +%Y-%m-%d)" > actividad.txt
             git config user.name "ccm-bot"; git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git add actividad.txt; git commit -m "Revisión automática $MES"; git push
+            # Recordatorio mensual al móvil del desarrollador: abrir la app y revisar
+            curl -s -X POST "https://surqzsiqsvbytzjdhhsb.supabase.co/functions/v1/avisar" \
+              -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
+              -d '{"tipo":"revision"}'
           fi
