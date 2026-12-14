@@ -122,7 +122,7 @@ async function meteo(s){
   R.avisos=A.sort((a,b)=>b.n-a.n);R.nivel=A.length?A[0].n:0;return R;
 }
 let wxT=null;
-function bromasForm(hor,km){const h=$(hor),k=$(km);if(h)h.addEventListener("change",()=>{if(h.value>"07:00"){gandul();h.dataset.gandul="1"}});if(k)k.addEventListener("change",()=>kmBroma(k.value))}
+function bromasForm(hor,km,fec){const h=$(hor),k=$(km);if(h)h.addEventListener("change",()=>{if(h.value>"07:00"){if(agostoTarde($(fec)?.value,h.value))benidorm();else gandul();h.dataset.gandul="1"}});if(k)k.addEventListener("change",()=>kmBroma(k.value))}
 function wxVivo(get,ids){const run=()=>{clearTimeout(wxT);wxT=setTimeout(async()=>{const e=$("wxForm");if(!e)return;const o=get();if(!o.fecha)return;e.innerHTML=`<div class="muted" style="font-size:13px">Mirando el tiempo…</div>`;const R=await meteo(o);if(!$("wxForm"))return;if(R&&!R.fuera){if(R.p>=70)nadar();else if(R.tmin<=3)frio();else if(R.tmax>35)calor()}e.innerHTML=R&&!R.fuera?`<div class="wxbox"><b style="font-size:13px">Tiempo previsto ${esc(o.hora||"")}–${R.fin}: ${WCODE(R.c)[0]} ${R.tmin}–${R.tmax}°, ${R.p} % lluvia, rachas ${R.r} km/h</b>${htmlAvisosWx(R)}</div>`:(R?.fuera?`<div class="muted" style="font-size:13px">La previsión del tiempo aparece unos 15 días antes.</div>`:"")},500)};
   ids.forEach(id=>{const el=$(id);if(el){el.addEventListener("change",run);el.addEventListener("click",()=>setTimeout(run,50))}});run()}
 const saludoTxt=()=>{const h=new Date().getHours();return h>=6&&h<13?"Buenos días":h>=13&&h<21?"Buenas tardes":"Buenas noches"};
@@ -162,6 +162,9 @@ const domingo=()=>broma("🛏","¿Seguro que es domingo?","A las 7 un día labor
 const record=n=>broma("🎉","¡Récord de asistencia!",n+" apuntados. ¡Que alguien avise al bar! 📣","#c62828");
 const sinCerveza=()=>broma("🍺","¿Y la cerveza?","Tantos km y sin parada para la cerveza… ¡vaya planificación!","#e08a00");
 const laborable=(f,h)=>{if(!f)return false;const d=parseD(f).getDay();return d>=1&&d<=3&&h==="07:00"};
+const benidorm=()=>broma("🌞","Esto es Montanejos, no Benidorm","En agosto después de las 8… ¡a freír al sol! 🏖","#ef6c00");
+const fornas=()=>broma(`<img src="fornas.jpg" alt="" style="height:170px;width:auto;border-radius:50%/42%;border:5px solid #c9a227;box-shadow:0 4px 14px rgba(0,0,0,.25)">`,"¡El Fornás te está mirando!","¿Un fin de semana y no vienes? 👀","#5d4037");
+const agostoTarde=(f,h)=>!!f&&f.slice(5,7)==="08"&&h>"08:00";
 const sinGps=()=>broma("🧭","¡Sin GPS como los de antes!","A la aventura, con mapa de papel y buena memoria 🗺","#00838f");
 const otraVez=()=>broma("🔁","¿Otra vez aquí?","Ya os conocen hasta el nombre del perro 🐶","#e08a00");
 const repiteBar=(id,excl)=>{if(!id)return false;const u=D.salidas.filter(x=>x.almuerzo_id&&x.estado!=="cancelada"&&x.id!==excl).sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,3);return u.length===3&&u.every(x=>x.almuerzo_id===id)};
@@ -212,8 +215,8 @@ function formRapida(){
   $("rRuta").onchange=()=>{const r=ruta($("rRuta").value);if(!r)return;if(r.km){$("rKm").value=r.km;kmBroma(r.km)}if(r.modalidad&&MOD[r.modalidad]){F.mod=r.modalidad;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x.dataset.m===F.mod))}};
   wxVivo(()=>{const r=ruta($("rRuta").value);return{fecha:$("rFec").value,hora:$("rHor").value,km:$("rKm").value||r?.km,modalidad:F.mod,gpx_url:r?.gpx_url||null,ruta_id:$("rRuta").value}},["rFec","rHor","rKm","rRuta","segMod","segDia"]);
   const avR=()=>{const e=$("rAlmAv");if(e)e.innerHTML=F.alm?avisoCierre(bar($("rAlm").value),$("rFec").value):""};["rAlm","rFec","rRuta"].forEach(id=>$(id)?.addEventListener("change",()=>setTimeout(avR,30)));$("rSegAlm").addEventListener("click",()=>setTimeout(avR,30));
-  bromasForm("rHor","rKm");$("rAlm")?.addEventListener("change",()=>bromaBar($("rAlm").value));
-  $("fRap").onsubmit=async e=>{e.preventDefault();if($("rHor").value>"07:00"&&!$("rHor").dataset.gandul)gandul();else if(laborable($("rFec").value,$("rHor").value))domingo();else if(+($("rKm").value||ruta($("rRuta").value)?.km||0)>80)sinCerveza();else if(!$("rRuta").value&&!F.gpx)sinGps();$("rOk").disabled=true;$("rErr").textContent="";
+  bromasForm("rHor","rKm","rFec");$("rAlm")?.addEventListener("change",()=>bromaBar($("rAlm").value));
+  $("fRap").onsubmit=async e=>{e.preventDefault();if($("rHor").value>"07:00"&&!$("rHor").dataset.gandul)(agostoTarde($("rFec").value,$("rHor").value)?benidorm:gandul)();else if(laborable($("rFec").value,$("rHor").value))domingo();else if(+($("rKm").value||ruta($("rRuta").value)?.km||0)>80)sinCerveza();else if(!$("rRuta").value&&!F.gpx)sinGps();$("rOk").disabled=true;$("rErr").textContent="";
     const r=ruta($("rRuta").value);
     const row={modalidad:F.mod,ruta_id:r?.id||null,titulo:r?r.nombre:"Salida de "+me.nombre,fecha:$("rFec").value,hora:$("rHor").value,punto:valPunto("rPun"),km:$("rKm").value||r?.km||null,desnivel:r?.desnivel||null,gpx_url:r?.gpx_url||null,enlace:r?.enlace||null,almuerzo_id:F.alm?($("rAlm").value||null):null,almuerzo_txt:F.alm?null:SINALM,notas:$("rNot").value.trim()||null};
     try{const [n]=await guardaSalida(null,{...row,autor:me.nombre});await ins("asistencias",{id:n.id+":"+me.device,salida_id:n.id,nombre:me.nombre,estado:"voy"});avisar("nueva",n.id);
@@ -610,8 +613,8 @@ function formSalida(s){
   $("segAlm").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.alm=b.dataset.al==="1";if(!F.alm)desmayao();[...$("segAlm").children].forEach(x=>x.classList.toggle("on",x===b));$("almBox").hidden=!F.alm};
   wxVivo(()=>({fecha:$("sFec").value,hora:$("sHor").value,km:$("sKm").value,modalidad:F.mod,gpx_url:F.gpx,ruta_id:$("sRuta").value,almuerzo_id:F.alm?$("sAlm").value:null}),["sFec","sHor","sKm","sRuta","sGpx","segMod"]);
   const avS=()=>{const e=$("sAlmAv");if(e)e.innerHTML=avisoCierre(bar($("sAlm").value),$("sFec").value)};["sAlm","sFec","sRuta"].forEach(id=>$(id)?.addEventListener("change",()=>setTimeout(avS,30)));avS();
-  bromasForm("sHor","sKm");$("sAlm")?.addEventListener("change",()=>bromaBar($("sAlm").value,F.id));$("sCer")?.addEventListener("change",()=>{if(esTraga($("sCer").value))vaquerito()});
-  $("fSal").onsubmit=async e=>{e.preventDefault();if(!F.id&&$("sHor").value>"07:00"&&!$("sHor").dataset.gandul)gandul();else if(!F.id&&laborable($("sFec").value,$("sHor").value))domingo();else if(!F.id&&+$("sKm").value>80&&!$("sCer").value)sinCerveza();else if(!F.id&&!$("sRuta").value&&!F.gpx&&!$("sEnl")?.value)sinGps();$("sOk").disabled=true;$("sErr").textContent="";
+  bromasForm("sHor","sKm","sFec");$("sAlm")?.addEventListener("change",()=>bromaBar($("sAlm").value,F.id));$("sCer")?.addEventListener("change",()=>{if(esTraga($("sCer").value))vaquerito()});
+  $("fSal").onsubmit=async e=>{e.preventDefault();if(!F.id&&$("sHor").value>"07:00"&&!$("sHor").dataset.gandul)(agostoTarde($("sFec").value,$("sHor").value)?benidorm:gandul)();else if(!F.id&&laborable($("sFec").value,$("sHor").value))domingo();else if(!F.id&&+$("sKm").value>80&&!$("sCer").value)sinCerveza();else if(!F.id&&!$("sRuta").value&&!F.gpx&&!$("sEnl")?.value)sinGps();$("sOk").disabled=true;$("sErr").textContent="";
     const row={modalidad:F.mod,ruta_id:$("sRuta").value||null,titulo:$("sTit").value.trim(),fecha:$("sFec").value,hora:$("sHor").value,punto:valPunto("sPun"),km:$("sKm").value||null,desnivel:$("sDes").value||null,nivel:$("sNiv").value||null,ritmo:$("sRit").value.trim()||null,gpx_url:F.gpx,enlace:safeUrl($("sEnl").value.trim())||null,almuerzo_id:F.alm?($("sAlm").value||null):null,almuerzo_txt:F.alm?(sinAlm(F.id&&D.salidas.find(x=>x.id===F.id))?null:(D.salidas.find(x=>x.id===F.id)?.almuerzo_txt||null)):SINALM,cerveza_id:$("sCer").value||null,livetrack:safeUrl($("sLiv").value.trim())||null,plazas:$("sPlz").value||null,notas:$("sNot").value.trim()||null};
     if(F.lat){row.lat=F.lat;row.lon=F.lon}
     try{let sid;
@@ -1051,7 +1054,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.quien!==undefined)return toast("🚴 "+t.dataset.quien);
   if(t.dataset.foto)return verFoto(t.dataset.foto);
   if(t.dataset.src){$("lbImg").src=t.dataset.src;$("lbCap").innerHTML="";return $("lb").classList.add("on")}
-  if(t.dataset.asis){if(t.dataset.asis==="no")rajao();const antes=asis(sid).filter(a=>a.estado==="voy"&&a.device!==me.device).length,yaIba=asis(sid).some(a=>a.device===me.device&&a.estado==="voy");await setAsis(sid,t.dataset.asis);if(t.dataset.asis==="voy"&&!yaIba&&antes+1>=10)record(antes+1);return}
+  if(t.dataset.asis){if(t.dataset.asis==="no"){const sx=D.salidas.find(x=>x.id===sid),wd=sx?parseD(sx.fecha).getDay():-1;(wd===0||wd===6?fornas:rajao)()}const antes=asis(sid).filter(a=>a.estado==="voy"&&a.device!==me.device).length,yaIba=asis(sid).some(a=>a.device===me.device&&a.estado==="voy");await setAsis(sid,t.dataset.asis);if(t.dataset.asis==="voy"&&!yaIba&&antes+1>=10)record(antes+1);return}
   if(t.dataset.voto){const[vid,o]=t.dataset.voto.split(":");await ups("votos",{id:vid+":"+me.device,votacion_id:vid,opcion:+o,autor:me.nombre});return recargar("votos")}
   if(t.dataset.delc){await del("comentarios",t.dataset.delc);return recargar("comentarios")}
   if(t.dataset.mm){modoMapa=t.dataset.mm;$("mmTxt").textContent="Toca en el mapa el sitio exacto.";return}
