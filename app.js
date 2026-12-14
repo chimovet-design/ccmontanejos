@@ -38,13 +38,15 @@ async function subir(bucket,blob,ext,type){
 }
 function reducir(file,max=1600,q=.82){return new Promise((ok,ko)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{const k=Math.min(1,max/Math.max(i.width,i.height)),c=document.createElement("canvas");c.width=Math.round(i.width*k);c.height=Math.round(i.height*k);c.getContext("2d").drawImage(i,0,0,c.width,c.height);URL.revokeObjectURL(u);c.toBlob(b=>b?ok(b):ko(new Error("foto")),"image/jpeg",q)};i.onerror=()=>ko(new Error("No se pudo leer la foto"));i.src=u})}
 function leidos(){try{return new Set(JSON.parse(LS("tabLeidos")||"[]"))}catch(_){return new Set()}}
-function marcaLeido(id){const s=leidos();s.add(id);LS("tabLeidos",JSON.stringify([...s].slice(-200)))}
+function marcaLeido(id){const s=leidos();const ya=s.has(id);s.add(id);LS("tabLeidos",JSON.stringify([...s].slice(-200)));if(!ya||!(D.lecturas||[]).some(l=>l.aviso_id===id&&l.device===me.device))api("lecturas",{method:"POST",body:{aviso_id:id,device:me.device},prefer:"resolution=ignore-duplicates"}).then(()=>{(D.lecturas=D.lecturas||[]).push({aviso_id:id,device:me.device})}).catch(()=>{})}
+const nSocios=()=>D.socios.filter(x=>!String(x.device).startsWith("pre-")).length;
+const fCorta=f=>parseD(f).toLocaleDateString("es-ES",{day:"numeric",month:"long"});
 const sinLeer=()=>{const lim=new Date(Date.now()-30*864e5).toISOString(),l=leidos(),vis=LS("tabVisto")||"";return D.avisos.filter(x=>x.creado>lim&&x.creado>vis&&x.device!==me.device&&!l.has(x.id))};
 function avisaNuevo(tipo,r){const id=Array.isArray(r)?r[0]?.id:r?.id;if(id)fetch(CFG.url+"/functions/v1/avisar",{method:"POST",headers:{"Content-Type":"application/json",apikey:CFG.key,"x-club":me.club,"x-device":me.device},body:JSON.stringify({tipo,aviso_id:id})}).catch(()=>{});return r}
 const puedo=row=>row&&(row.device===me.device||!!me.junta);
 
 /* ---------- datos ---------- */
-const T=["salidas","asistencias","bares","resenas","rutas","fijas","avisos","zonas","fuentes","votaciones","votos","eventos","evento_apuntados","pedidos","pedido_lineas","socios","fotos","comentarios","listas","lista_apuntados","colaboradores","puertos","puertos_hechos","retos","documentos"];
+const T=["salidas","asistencias","bares","resenas","rutas","fijas","avisos","zonas","fuentes","votaciones","votos","eventos","evento_apuntados","pedidos","pedido_lineas","socios","fotos","comentarios","listas","lista_apuntados","colaboradores","puertos","puertos_hechos","retos","documentos","lecturas","datos_club"];
 const D={};T.forEach(t=>D[t]=[]);
 async function cargar(){
   const res=await Promise.all(T.map(t=>api(t+"?select=*").catch(()=>[])));
@@ -431,7 +433,7 @@ function route(){
   const h=(location.hash||"#salidas").slice(1);const[v,id]=h.split(/-(.+)/);
   document.querySelectorAll(".tabs a").forEach(a=>a.classList.toggle("on",a.dataset.t===v||(v==="salida"&&a.dataset.t==="salidas")||(v==="bar"&&a.dataset.t==="bares")));
   if(heroMap){heroMap.remove();heroMap=null}if(mapa){mapa.remove();mapa=null}aquiMk=null;window.cancelarAqui=null;if(modoMapa==="aqui")modoMapa=null;
-  const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev,ciclofest:vCiclofest,puertos:vPuertos,resumen:vResumen,documentos:vDocs}[v]||vSalidas;
+  const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev,ciclofest:vCiclofest,puertos:vPuertos,resumen:vResumen,documentos:vDocs,cal:vCal}[v]||vSalidas;
   $("view").innerHTML="";fn(id);window.scrollTo(0,0);
   const cur=v+(id?"-"+id:"");if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
   $("bAtras").hidden=(v==="salidas"||!v)&&!id;
@@ -772,7 +774,7 @@ function vFotos(){const fs=D.fotos.slice().sort((a,b)=>b.creado.localeCompare(a.
 /* ---------- club ---------- */
 function vClub(){
   const av=D.avisos.slice().sort((a,b)=>(b.fijado-a.fijado)||b.creado.localeCompare(a.creado));const nuevos=new Set(sinLeer().map(x=>x.id));
-  let h=`<h2>Tablón</h2>${av.slice(0,8).map(a=>`<details class="card anun" data-anun="${esc(a.id)}"><summary>${nuevos.has(a.id)?`<span class="tag" style="background:#e8a400">Nuevo</span> `:""}${a.fijado?`<span class="tag" style="background:var(--g)">Fijado</span> `:""}<b>${esc(a.titulo)}</b><span class="muted anunver">Toca para leer</span></summary><p style="margin:8px 0;white-space:pre-wrap">${esc(a.texto||"")}</p><div class="muted">${esc(a.autor||"")}${puedo(a)?` · <button class="btn sm" data-dela="${esc(a.id)}">Borrar</button>`:""}</div></details>`).join("")||`<div class="empty">Sin avisos.</div>`}<button class="btn" data-act="nuevoaviso" style="width:100%">Publicar en el tablón</button>`;
+  let h=`<h2>Tablón</h2>${av.slice(0,8).map(a=>`<details class="card anun" data-anun="${esc(a.id)}"><summary>${nuevos.has(a.id)?`<span class="tag" style="background:#e8a400">Nuevo</span> `:""}${a.fijado?`<span class="tag" style="background:var(--g)">Fijado</span> `:""}<b>${esc(a.titulo)}</b>${a.fecha_limite?`<span class="plazo${a.fecha_limite<hoyISO()?" fin":""}">⏰ ${a.fecha_limite<hoyISO()?"Plazo cerrado":"Hasta el "+esc(fCorta(a.fecha_limite))}</span>`:""}<span class="muted anunver">Toca para leer</span>${me.junta?`<span class="leido">👁 ${(D.lecturas||[]).filter(l=>l.aviso_id===a.id).length} de ${nSocios()} lo han leído</span>`:""}</summary><p style="margin:8px 0;white-space:pre-wrap">${esc(a.texto||"")}</p><div class="muted">${esc(a.autor||"")}${puedo(a)?` · <button class="btn sm" data-dela="${esc(a.id)}">Borrar</button>`:""}</div></details>`).join("")||`<div class="empty">Sin avisos.</div>`}${me.junta||me.dev?`<button class="btn" data-act="nuevoaviso" style="width:100%">Publicar en el tablón</button>`:""}${htmlCuenta()}`;
   {const nc=D.colaboradores.length;h+=`<a href="#ciclofest" class="cfbanner"><span class="cfi">🎉</span><span><b>Ciclofest · Colaboración</b><small>${nc?nc+" colaborador"+(nc===1?"":"es")+" apuntado"+(nc===1?"":"s"):"Apúntate tú y apunta a quien quiera echar una mano"}</small></span><span>›</span></a>`}
   h+=`<div class="accesos" style="margin-top:10px"><a href="#resumen"><span class="ai" style="background:#e8f0fb">📊</span><b>El año del club</b><small>Resumen ${new Date().getFullYear()}</small></a><a href="#puertos"><span class="ai" style="background:#f3ece4">⛰</span><b>Pasaporte de puertos</b><small>${D.puertos_hechos.filter(h=>h.device===me.device).length} de ${D.puertos.length} subidos</small></a></div>`;
   h+=`<h2>Más</h2><div class="btns" style="flex-direction:column">${[["#documentos","Documentos del club"],["#marchas","Marchas y eventos"],["#pedidos","Pedidos de equipación"],["#socios","Socios"],["#rutas","Rutas del club"],["#avisosapp","Avisos al móvil"]].map(([u,t])=>`<a class="btn" href="${u}" style="display:flex;align-items:center;justify-content:space-between;text-decoration:none"><span>${t}</span><span>›</span></a>`).join("")}</div>`;
@@ -819,6 +821,33 @@ function vMarchas(){const ev=D.eventos.slice().sort((a,b)=>a.fecha.localeCompare
 function formEvento(){$("pane").innerHTML=`<h2>Marcha o evento</h2><form class="f" id="fE"><label>Nombre<input id="eN" required maxlength="80"></label><div class="two"><label>Fecha<input type="date" id="eF" required></label><label>Modalidad<select id="eM"><option>Carretera</option><option>Montaña</option><option>e-MTB</option><option>Social</option></select></label></div><label>Lugar<input id="eL" maxlength="60"></label><label>Web de inscripción<input id="eW" type="url"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Guardar</button></div></form>`;$("sheet").classList.add("on");
   $("fE").onsubmit=async e=>{e.preventDefault();try{await ins("eventos",{nombre:$("eN").value.trim(),fecha:$("eF").value,modalidad:$("eM").value,lugar:$("eL").value.trim()||null,enlace:safeUrl($("eW").value.trim())||null,autor:me.nombre}).then(r=>avisaNuevo("marcha",r));cerrar();recargar("eventos")}catch(err){toast(err.message)}}}
 
+
+
+function htmlCuenta(){const g=k=>(D.datos_club||[]).find(x=>x.clave===k)?.valor||"";const c=g("cuenta");if(!c&&!me.junta)return "";
+  return `<div class="card cuenta"><div class="row sp"><div><div class="muted">💶 Cuenta del club</div><b class="iban">${esc(c||"Sin cuenta guardada")}</b>${g("titular")?`<div class="muted">${esc(g("titular"))}</div>`:""}</div></div><div class="row" style="gap:8px;margin-top:8px">${c?`<button class="btn sm p" data-copiar="${esc(c)}">Copiar</button>`:""}${me.junta?`<button class="btn sm" data-editcuenta>Cambiar</button>`:""}</div></div>`}
+document.addEventListener("click",async e=>{const b=e.target.closest("[data-copiar]");if(b){try{await navigator.clipboard.writeText(b.dataset.copiar.replace(/\s+/g," "));toast("Cuenta copiada")}catch(_){toast(b.dataset.copiar)}return}
+  if(e.target.closest("[data-editcuenta]")){const g=k=>(D.datos_club||[]).find(x=>x.clave===k)?.valor||"";const c=prompt("Número de cuenta del club (IBAN)",g("cuenta"));if(c===null)return;const t=prompt("Titular",g("titular")||"CC MONTANEJOS");if(t===null)return;
+    try{await api("datos_club",{method:"POST",body:[{clave:"cuenta",valor:c.trim()},{clave:"titular",valor:t.trim()}],prefer:"resolution=merge-duplicates"});recargar("datos_club");toast("Cuenta guardada")}catch(err){toast(err.message)}}});
+
+/* ---------- calendario del club ---------- */
+let calSel="";
+function eventosDia(){const m={},add=(f,o)=>{if(!f)return;(m[f]=m[f]||[]).push(o)};
+  D.salidas.filter(x=>x.estado!=="cancelada").forEach(x=>add(x.fecha,{c:"#3a8f2b",i:"🚴",t:x.titulo,h:(x.hora||"").slice(0,5),u:"#salida-"+x.id}));
+  D.eventos.forEach(x=>add(x.fecha,{c:"#7b1fa2",i:"🏁",t:x.nombre,h:x.lugar||"",u:"#marchas"}));
+  D.avisos.filter(x=>x.fecha_limite).forEach(x=>add(x.fecha_limite,{c:"#d9822b",i:"⏰",t:"Plazo: "+x.titulo,h:"",u:"#club"}));
+  D.pedidos.filter(x=>x.fecha_limite&&x.abierto).forEach(x=>add(x.fecha_limite,{c:"#1e6fd9",i:"👕",t:"Cierra el pedido: "+x.titulo,h:"",u:"#pedido-"+x.id}));
+  D.votaciones.filter(x=>x.cierra&&!x.salida_id).forEach(x=>add(x.cierra,{c:"#8a6d3b",i:"🗳",t:"Cierra la encuesta: "+x.pregunta,h:"",u:"#club"}));
+  return m}
+function vCal(id){const hoy=hoyISO(),ym=/^\d{4}-\d{2}$/.test(id||"")?id:hoy.slice(0,7);const [Y,M]=ym.split("-").map(Number);
+  const ev=eventosDia(),primero=new Date(Y,M-1,1),dias=new Date(Y,M,0).getDate(),off=(primero.getDay()+6)%7;
+  const mv=k=>{const d=new Date(Y,M-1+k,1);return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")};
+  if(!calSel||calSel.slice(0,7)!==ym)calSel=ym===hoy.slice(0,7)?hoy:"";
+  let g="";for(let i=0;i<off;i++)g+=`<div></div>`;
+  for(let d=1;d<=dias;d++){const f=ym+"-"+String(d).padStart(2,"0"),e=ev[f]||[];g+=`<button class="cd${f===hoy?" hoy":""}${f===calSel?" sel":""}${f<hoy?" pas":""}" data-cd="${f}"><span>${d}</span><i>${e.slice(0,4).map(x=>`<b style="background:${x.c}"></b>`).join("")}</i></button>`}
+  const lista=f=>{const e=ev[f]||[];return `<h3 style="margin:14px 0 8px">${esc(fDia(f))}</h3>`+(e.map(x=>`<a class="item" href="${x.u}" style="text-decoration:none;color:inherit"><span style="font-size:22px">${x.i}</span><div class="grow"><div class="t">${esc(x.t)}</div>${x.h?`<div class="muted">${esc(x.h)}</div>`:""}</div><span>›</span></a>`).join("")||`<div class="muted">Nada programado este día.</div>`)};
+  const prox=Object.keys(ev).filter(f=>f>=hoy&&f!==calSel).sort().slice(0,6);
+  $("view").innerHTML=`<h2>Calendario del club</h2><div class="calhead"><a class="btn sm" href="#cal-${mv(-1)}">‹</a><b>${(m=>m[0].toUpperCase()+m.slice(1))(primero.toLocaleDateString("es-ES",{month:"long"}))} ${Y}</b><a class="btn sm" href="#cal-${mv(1)}">›</a></div><div class="calgrid">${["L","M","X","J","V","S","D"].map(x=>`<div class="cdw">${x}</div>`).join("")}${g}</div><div class="callead"><span><b style="background:#3a8f2b"></b>Salidas</span><span><b style="background:#7b1fa2"></b>Marchas</span><span><b style="background:#d9822b"></b>Plazos</span><span><b style="background:#1e6fd9"></b>Pedidos</span></div><div id="calDia">${calSel?lista(calSel):""}</div>${`<h3 style="margin:16px 0 8px">Próximamente</h3>${prox.map(f=>(ev[f]).map(x=>`<a class="item" href="${x.u}" style="text-decoration:none;color:inherit"><span style="font-size:22px">${x.i}</span><div class="grow"><div class="t">${esc(x.t)}</div><div class="muted">${esc(fDia(f))}${x.h?" · "+esc(x.h):""}</div></div><span>›</span></a>`).join("")).join("")||`<div class="muted">No hay nada más programado.</div>`}`}`;
+  document.querySelectorAll("[data-cd]").forEach(b=>b.onclick=()=>{calSel=b.dataset.cd;vCal(ym)})}
 
 /* ---------- documentos del club (actas, estatutos, normas) ---------- */
 const TIPOSDOC=["Acta","Estatutos","Normas","Otro"];let filtroDoc="";
@@ -999,7 +1028,7 @@ document.addEventListener("click",async e=>{
      out.style.whiteSpace="pre-wrap";out.textContent=L.join("\n")+"\n\nSi algo sale con ❌, hazle una captura y mándamela."},
    async instalar(){if(deferredInstall){deferredInstall.prompt();deferredInstall=null}},
    copiar(){navigator.clipboard?.writeText(location.href.split("#")[0]).then(()=>toast("Enlace copiado")).catch(()=>toast(location.href.split("#")[0]))},
-   nuevoaviso(){$("pane").innerHTML=`<h2>Publicar en el tablón</h2><form class="f" id="fA"><label>Título<input id="aT" required maxlength="80"></label><label>Texto<textarea id="aX" maxlength="4000" rows="10"></textarea></label>${me.junta?`<label class="row"><input type="checkbox" id="aF" style="width:auto"> Fijar arriba</label>`:""}<div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Publicar</button></div></form>`;$("sheet").classList.add("on");$("fA").onsubmit=async ev=>{ev.preventDefault();await ins("avisos",{titulo:$("aT").value.trim(),texto:$("aX").value.trim()||null,fijado:!!$("aF")?.checked,autor:me.nombre}).then(r=>avisaNuevo("tablon",r));cerrar();recargar("avisos")}},
+   nuevoaviso(){$("pane").innerHTML=`<h2>Publicar en el tablón</h2><form class="f" id="fA"><label>Título<input id="aT" required maxlength="80"></label><label>Texto<textarea id="aX" maxlength="4000" rows="10"></textarea></label><label>Fecha límite (opcional)<input type="date" id="aL"></label><p class="muted" style="margin-top:-6px">Si pones fecha límite, la app avisará al móvil dos días antes.</p>${me.junta?`<label class="row"><input type="checkbox" id="aF" style="width:auto"> Fijar arriba</label>`:""}<div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Publicar</button></div></form>`;$("sheet").classList.add("on");$("fA").onsubmit=async ev=>{ev.preventDefault();await ins("avisos",{titulo:$("aT").value.trim(),texto:$("aX").value.trim()||null,fijado:!!$("aF")?.checked,fecha_limite:$("aL").value||null,autor:me.nombre}).then(r=>avisaNuevo("tablon",r));cerrar();recargar("avisos")}},
    guardanombre(){me.nombre=$("aN").value.trim()||me.nombre;LS("ccm-nombre",me.nombre);toast("Nombre guardado")},
    async junta(){const c=$("aJ").value.trim();const r=await fetch(CFG.url+"/rest/v1/rpc/es_junta",{method:"POST",headers:H({"x-junta":c}),body:"{}"}).then(r=>r.json()).catch(()=>false);if(r===true){me.junta=c;LS("ccm-junta",c);toast("Modo junta activado");vAjustes()}else toast("Código de junta incorrecto")},
    sinjunta(){me.junta="";LS("ccm-junta",null);vAjustes()},
