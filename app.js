@@ -163,7 +163,11 @@ const record=n=>broma("🎉","¡Récord de asistencia!",n+" apuntados. ¡Que alg
 const sinCerveza=()=>broma("🍺","¿Y la cerveza?","Tantos km y sin parada para la cerveza… ¡vaya planificación!","#e08a00");
 const laborable=(f,h)=>{if(!f)return false;const d=parseD(f).getDay();return d>=1&&d<=3&&h==="07:00"};
 const benidorm=()=>broma("🌞","Esto es Montanejos, no Benidorm","En agosto después de las 8… ¡a freír al sol! 🏖","#ef6c00");
-const fornas=()=>broma(`<img src="fornas.jpg" alt="" style="height:170px;width:auto;border-radius:50%/42%;border:5px solid #c9a227;box-shadow:0 4px 14px rgba(0,0,0,.25)">`,"¡El Fornás te está mirando!","¿Un fin de semana y no vienes? 👀","#5d4037");
+const FIMG=`<img src="fornas.jpg" alt="" style="height:170px;width:auto;border-radius:50%/42%;border:5px solid #c9a227;box-shadow:0 4px 14px rgba(0,0,0,.25)">`;
+const fornas=()=>broma(FIMG,"¡El Fornás te está mirando!","¿Un fin de semana y no vienes? 👀","#5d4037");
+const muerde=()=>broma(FIMG,"¡Cuidado, que muerde!","Y el perro también 🐕","#5d4037");
+const callao=()=>broma(FIMG,"Aquí se viene a sufrir, no a hablar","Tres comentarios seguidos… ¡a pedalear! 🤐","#5d4037");
+const pagaFornas=()=>{const m=hoyISO().slice(0,7);if(LS("ccm-fpaga")===m||Math.random()>.3)return;LS("ccm-fpaga",m);broma(FIMG,"Hoy el almuerzo lo paga el Fornás","Bueno… eso dice él 🤫","#5d4037")};
 const agostoTarde=(f,h)=>!!f&&f.slice(5,7)==="08"&&h>"08:00";
 const sinGps=()=>broma("🧭","¡Sin GPS como los de antes!","A la aventura, con mapa de papel y buena memoria 🗺","#00838f");
 const otraVez=()=>broma("🔁","¿Otra vez aquí?","Ya os conocen hasta el nombre del perro 🐶","#e08a00");
@@ -273,7 +277,7 @@ async function marcarAqui(){
    <label id="aqLC">Válido hasta (vacío = siempre)<input type="date" id="aqC" value="${isoOf(ma)}"></label>
    <div class="btns"><button type="button" class="btn" id="aqNo">Cancelar</button><button class="btn p" id="aqOk">Guardar en el mapa</button></div><p class="err" id="aqErr"></p></form>`;
   const ajustar=()=>{const t=$("aqT").value,aviso=!!ZONAS[t];$("aqLC").style.display=aviso?"":"none";$("aqX").placeholder=AQPH[t]||"";$("aqX").required=t==="fuente"||t==="otro";$("aqLN").firstChild.textContent=t==="fuente"?"Nombre de la fuente":t==="otro"?"Escribe el aviso":aviso?"Aviso concreto (opcional)":"Descripción (opcional)";$("aqOk").textContent=t==="bar"?"Seguir con los datos del bar":"Guardar en el mapa"};
-  $("aqT").onchange=ajustar;ajustar();setTimeout(()=>centrarAqui(ll,16),60);
+  $("aqT").onchange=()=>{ajustar();if($("aqT").value==="perros")muerde()};ajustar();setTimeout(()=>centrarAqui(ll,16),60);
   const fin=()=>window.cancelarAqui&&window.cancelarAqui();
   $("aqNo").onclick=fin;$("aqVol").onclick=fin;
   $("fAq").onsubmit=async e=>{e.preventDefault();const p=aquiMk.getLatLng(),q=[+p.lat.toFixed(6),+p.lng.toFixed(6)],t=$("aqT").value,x=$("aqX").value.trim();$("aqErr").textContent="";$("aqOk").disabled=true;
@@ -655,7 +659,7 @@ function formAlm(lid){
   if($("alQ"))$("alQ").onclick=async()=>{await del("lista_apuntados",lid+":"+me.device);cerrar();recargar("lista_apuntados")};
   $("fAl").onsubmit=async e=>{e.preventDefault();try{
     if(!l&&s)await api("listas",{method:"POST",body:{id:lid,salida_id:s.id,bar_id:s.almuerzo_id,titulo:"Almuerzo · "+s.titulo,fecha:s.fecha,device:me.device,autor:me.nombre},prefer:"resolution=ignore-duplicates"});
-    await ups("lista_apuntados",{id:lid+":"+me.device,lista_id:lid,pedido:$("alP").value.trim()||null,personas:+$("alN").value||1,autor:me.nombre});cerrar();await recargar("listas","lista_apuntados");toast("Apuntado al almuerzo")}catch(err){toast(err.message)}};
+    const nuevo=!mio;await ups("lista_apuntados",{id:lid+":"+me.device,lista_id:lid,pedido:$("alP").value.trim()||null,personas:+$("alN").value||1,autor:me.nombre});cerrar();await recargar("listas","lista_apuntados");toast("Apuntado al almuerzo");if(nuevo)pagaFornas()}catch(err){toast(err.message)}};
 }
 function vLista(id){const l=D.listas.find(x=>x.id===id);if(!l){location.hash="#bares";return}const b=bar(l.bar_id);
   $("view").innerHTML=`<h2>${esc(l.titulo)}</h2><div class="card"><b>${esc(fDia(l.fecha))}${l.hora?" · "+esc(l.hora):""}</b><div class="muted">${b?esc(b.nombre)+" · "+esc(b.pueblo||""):""}</div>${l.notas?`<p style="margin:6px 0 0">${esc(l.notas)}</p>`:""}</div>${htmlListaAlm(id,b,null)}${puedo(l)?`<div class="btns"><button class="btn" data-cierra="${esc(id)}">${l.cerrada?"Reabrir lista":"Cerrar lista"}</button><button class="btn r" data-dellista="${esc(id)}">Borrar lista</button></div>`:""}`}
@@ -1115,7 +1119,7 @@ document.addEventListener("click",async e=>{
   }catch(err){toast(err.message)}
 });
 document.addEventListener("click",async e=>{const m=e.target.closest("[data-mat]");if(!m)return;const sid=$("view").dataset.sid;cerrar();await setAsis(sid,null,{material:m.dataset.mat||null})});
-document.addEventListener("submit",async e=>{if(e.target.id!=="fCom")return;e.preventDefault();const t=$("tCom").value.trim();if(!t)return;try{await ins("comentarios",{salida_id:$("view").dataset.sid,texto:t,autor:me.nombre});recargar("comentarios")}catch(err){toast(err.message)}});
+document.addEventListener("submit",async e=>{if(e.target.id!=="fCom")return;e.preventDefault();const t=$("tCom").value.trim();if(!t)return;try{const cs=$("view").dataset.sid;await ins("comentarios",{salida_id:cs,texto:t,autor:me.nombre});await recargar("comentarios");const ult=D.comentarios.filter(c=>c.salida_id===cs).sort((a,b)=>String(b.creado).localeCompare(String(a.creado))).slice(0,3);if(ult.length===3&&ult.every(c=>c.device===me.device))callao()}catch(err){toast(err.message)}});
 document.addEventListener("change",async e=>{if(!("fotos" in e.target.dataset))return;const files=[...e.target.files];e.target.value="";if(!files.length)return;formFotos(files,e.target.dataset.fotos)});
 $("lbX").onclick=()=>$("lb").classList.remove("on");
 $("sheet").onclick=e=>{if(e.target.id==="sheet")cerrar()};
