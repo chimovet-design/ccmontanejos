@@ -155,7 +155,7 @@ const GUAYABA=`<img src="guayabas.jpg" alt="" style="width:120px;height:auto;bor
 const guayabas=()=>broma(GUAYABA,"¡Agarra guayabas!","Que van a hacer falta… 🚴‍♂️","#a8401f");
 const frio=()=>broma("🥶","¡El frío es una sensación!","Guantes, braga y a pedalear 🧤","#1565c0");
 const calor=()=>broma("🥵","¡El calor es una sensación!","Bidones llenos y crema, que vais a freír 🔥","#d84315");
-const vaquerito=()=>broma(`<img src="vaquerito.jpg" alt="" style="height:150px;width:auto">`,"¡No te olvides el vaquerito!","Que en el Traga no perdonan 🥃","#6b8e00");
+const vaquerito=()=>broma(`<img src="vaquerito.jpg" alt="" style="height:150px;width:auto">`,"¡No te olvides el vaquerito!","Y no calientes a Carlos","#6b8e00");
 const esTraga=id=>{const b=bar(id);return !!b&&/traga/i.test(b.nombre||"")};
 const bromaBar=(id,excl)=>{if(esTraga(id))vaquerito();else if(repiteBar(id,excl))otraVez()};
 const sinGps=()=>broma("🧭","¡Sin GPS como los de antes!","A la aventura, con mapa de papel y buena memoria 🗺","#00838f");
