@@ -1058,7 +1058,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.quien!==undefined)return toast("🚴 "+t.dataset.quien);
   if(t.dataset.foto)return verFoto(t.dataset.foto);
   if(t.dataset.src){$("lbImg").src=t.dataset.src;$("lbCap").innerHTML="";return $("lb").classList.add("on")}
-  if(t.dataset.asis){if(t.dataset.asis==="no"){const sx=D.salidas.find(x=>x.id===sid),wd=sx?parseD(sx.fecha).getDay():-1;(wd===0||wd===6?fornas:rajao)()}const antes=asis(sid).filter(a=>a.estado==="voy"&&a.device!==me.device).length,yaIba=asis(sid).some(a=>a.device===me.device&&a.estado==="voy");await setAsis(sid,t.dataset.asis);if(t.dataset.asis==="voy"&&!yaIba&&antes+1>=10)record(antes+1);return}
+  if(t.dataset.asis){if(t.dataset.asis==="no"){const sx=D.salidas.find(x=>x.id===sid),wd=sx?parseD(sx.fecha).getDay():-1;(wd===0||wd===6?fornas:rajao)()}const antes=asis(sid).filter(a=>a.estado==="voy"&&a.device!==me.device).length,yaIba=asis(sid).some(a=>a.device===me.device&&a.estado==="voy");await setAsis(sid,t.dataset.asis);if(t.dataset.asis==="voy"&&!yaIba){if(antes+1>=10)record(antes+1);else if(D.salidas.find(x=>x.id===sid)?.almuerzo_id)pagaFornas()}return}
   if(t.dataset.voto){const[vid,o]=t.dataset.voto.split(":");await ups("votos",{id:vid+":"+me.device,votacion_id:vid,opcion:+o,autor:me.nombre});return recargar("votos")}
   if(t.dataset.delc){await del("comentarios",t.dataset.delc);return recargar("comentarios")}
   if(t.dataset.mm){modoMapa=t.dataset.mm;$("mmTxt").textContent="Toca en el mapa el sitio exacto.";return}
