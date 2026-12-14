@@ -158,6 +158,10 @@ const calor=()=>broma("🥵","¡El calor es una sensación!","Bidones llenos y c
 const vaquerito=()=>broma(`<img src="vaquerito.jpg" alt="" style="height:150px;width:auto">`,"¡No te olvides el vaquerito!","Y no calientes a Carlos","#6b8e00");
 const esTraga=id=>{const b=bar(id);return !!b&&/traga/i.test(b.nombre||"")};
 const bromaBar=(id,excl)=>{if(esTraga(id))vaquerito();else if(repiteBar(id,excl))otraVez()};
+const domingo=()=>broma("🛏","¿Seguro que es domingo?","A las 7 un día laborable… ¿y el curro? 💼","#455a64");
+const record=n=>broma("🎉","¡Récord de asistencia!",n+" apuntados. ¡Que alguien avise al bar! 📣","#c62828");
+const sinCerveza=()=>broma("🍺","¿Y la cerveza?","Tantos km y sin parada para la cerveza… ¡vaya planificación!","#e08a00");
+const laborable=(f,h)=>{if(!f)return false;const d=parseD(f).getDay();return d>=1&&d<=3&&h==="07:00"};
 const sinGps=()=>broma("🧭","¡Sin GPS como los de antes!","A la aventura, con mapa de papel y buena memoria 🗺","#00838f");
 const otraVez=()=>broma("🔁","¿Otra vez aquí?","Ya os conocen hasta el nombre del perro 🐶","#e08a00");
 const repiteBar=(id,excl)=>{if(!id)return false;const u=D.salidas.filter(x=>x.almuerzo_id&&x.estado!=="cancelada"&&x.id!==excl).sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,3);return u.length===3&&u.every(x=>x.almuerzo_id===id)};
@@ -209,7 +213,7 @@ function formRapida(){
   wxVivo(()=>{const r=ruta($("rRuta").value);return{fecha:$("rFec").value,hora:$("rHor").value,km:$("rKm").value||r?.km,modalidad:F.mod,gpx_url:r?.gpx_url||null,ruta_id:$("rRuta").value}},["rFec","rHor","rKm","rRuta","segMod","segDia"]);
   const avR=()=>{const e=$("rAlmAv");if(e)e.innerHTML=F.alm?avisoCierre(bar($("rAlm").value),$("rFec").value):""};["rAlm","rFec","rRuta"].forEach(id=>$(id)?.addEventListener("change",()=>setTimeout(avR,30)));$("rSegAlm").addEventListener("click",()=>setTimeout(avR,30));
   bromasForm("rHor","rKm");$("rAlm")?.addEventListener("change",()=>bromaBar($("rAlm").value));
-  $("fRap").onsubmit=async e=>{e.preventDefault();if($("rHor").value>"07:00"&&!$("rHor").dataset.gandul)gandul();else if(!$("rRuta").value&&!F.gpx)sinGps();$("rOk").disabled=true;$("rErr").textContent="";
+  $("fRap").onsubmit=async e=>{e.preventDefault();if($("rHor").value>"07:00"&&!$("rHor").dataset.gandul)gandul();else if(laborable($("rFec").value,$("rHor").value))domingo();else if(+($("rKm").value||ruta($("rRuta").value)?.km||0)>80)sinCerveza();else if(!$("rRuta").value&&!F.gpx)sinGps();$("rOk").disabled=true;$("rErr").textContent="";
     const r=ruta($("rRuta").value);
     const row={modalidad:F.mod,ruta_id:r?.id||null,titulo:r?r.nombre:"Salida de "+me.nombre,fecha:$("rFec").value,hora:$("rHor").value,punto:valPunto("rPun"),km:$("rKm").value||r?.km||null,desnivel:r?.desnivel||null,gpx_url:r?.gpx_url||null,enlace:r?.enlace||null,almuerzo_id:F.alm?($("rAlm").value||null):null,almuerzo_txt:F.alm?null:SINALM,notas:$("rNot").value.trim()||null};
     try{const [n]=await guardaSalida(null,{...row,autor:me.nombre});await ins("asistencias",{id:n.id+":"+me.device,salida_id:n.id,nombre:me.nombre,estado:"voy"});avisar("nueva",n.id);
@@ -607,7 +611,7 @@ function formSalida(s){
   wxVivo(()=>({fecha:$("sFec").value,hora:$("sHor").value,km:$("sKm").value,modalidad:F.mod,gpx_url:F.gpx,ruta_id:$("sRuta").value,almuerzo_id:F.alm?$("sAlm").value:null}),["sFec","sHor","sKm","sRuta","sGpx","segMod"]);
   const avS=()=>{const e=$("sAlmAv");if(e)e.innerHTML=avisoCierre(bar($("sAlm").value),$("sFec").value)};["sAlm","sFec","sRuta"].forEach(id=>$(id)?.addEventListener("change",()=>setTimeout(avS,30)));avS();
   bromasForm("sHor","sKm");$("sAlm")?.addEventListener("change",()=>bromaBar($("sAlm").value,F.id));$("sCer")?.addEventListener("change",()=>{if(esTraga($("sCer").value))vaquerito()});
-  $("fSal").onsubmit=async e=>{e.preventDefault();if(!F.id&&$("sHor").value>"07:00"&&!$("sHor").dataset.gandul)gandul();else if(!F.id&&!$("sRuta").value&&!F.gpx&&!$("sEnl")?.value)sinGps();$("sOk").disabled=true;$("sErr").textContent="";
+  $("fSal").onsubmit=async e=>{e.preventDefault();if(!F.id&&$("sHor").value>"07:00"&&!$("sHor").dataset.gandul)gandul();else if(!F.id&&laborable($("sFec").value,$("sHor").value))domingo();else if(!F.id&&+$("sKm").value>80&&!$("sCer").value)sinCerveza();else if(!F.id&&!$("sRuta").value&&!F.gpx&&!$("sEnl")?.value)sinGps();$("sOk").disabled=true;$("sErr").textContent="";
     const row={modalidad:F.mod,ruta_id:$("sRuta").value||null,titulo:$("sTit").value.trim(),fecha:$("sFec").value,hora:$("sHor").value,punto:valPunto("sPun"),km:$("sKm").value||null,desnivel:$("sDes").value||null,nivel:$("sNiv").value||null,ritmo:$("sRit").value.trim()||null,gpx_url:F.gpx,enlace:safeUrl($("sEnl").value.trim())||null,almuerzo_id:F.alm?($("sAlm").value||null):null,almuerzo_txt:F.alm?(sinAlm(F.id&&D.salidas.find(x=>x.id===F.id))?null:(D.salidas.find(x=>x.id===F.id)?.almuerzo_txt||null)):SINALM,cerveza_id:$("sCer").value||null,livetrack:safeUrl($("sLiv").value.trim())||null,plazas:$("sPlz").value||null,notas:$("sNot").value.trim()||null};
     if(F.lat){row.lat=F.lat;row.lon=F.lon}
     try{let sid;
@@ -1047,7 +1051,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.quien!==undefined)return toast("🚴 "+t.dataset.quien);
   if(t.dataset.foto)return verFoto(t.dataset.foto);
   if(t.dataset.src){$("lbImg").src=t.dataset.src;$("lbCap").innerHTML="";return $("lb").classList.add("on")}
-  if(t.dataset.asis){if(t.dataset.asis==="no")rajao();return setAsis(sid,t.dataset.asis)}
+  if(t.dataset.asis){if(t.dataset.asis==="no")rajao();const antes=asis(sid).filter(a=>a.estado==="voy"&&a.device!==me.device).length,yaIba=asis(sid).some(a=>a.device===me.device&&a.estado==="voy");await setAsis(sid,t.dataset.asis);if(t.dataset.asis==="voy"&&!yaIba&&antes+1>=10)record(antes+1);return}
   if(t.dataset.voto){const[vid,o]=t.dataset.voto.split(":");await ups("votos",{id:vid+":"+me.device,votacion_id:vid,opcion:+o,autor:me.nombre});return recargar("votos")}
   if(t.dataset.delc){await del("comentarios",t.dataset.delc);return recargar("comentarios")}
   if(t.dataset.mm){modoMapa=t.dataset.mm;$("mmTxt").textContent="Toca en el mapa el sitio exacto.";return}
