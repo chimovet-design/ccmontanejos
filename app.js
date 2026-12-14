@@ -151,7 +151,7 @@ const rajao=()=>unaVez("rajao",()=>broma("🐔","¡Rajao!","Ya te veremos en el 
 const madrugador=()=>unaVez("madru",()=>broma("🐓","¡Madrugador!","¿Has dormido algo?","#e08a00"));
 const gandul=()=>broma("😴","¡Gandul!","Mira que os gusta dormir… 🛌","#5d4037");
 const paliza=()=>unaVez("paliza",()=>broma("🦵","¡Vaya paliza!","Ve avisando a la ambulancia 🚑","#7b1fa2"));
-const GUAYABA=`<svg viewBox="0 0 120 80" width="96" height="64" aria-hidden="true"><path d="M8 18 L20 12 L100 12 L112 18 L112 62 L100 68 L20 68 L8 62 Z" fill="#e9eef2" opacity=".85"/><path d="M8 18 l4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2M112 18 l-4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2 4 2 -4 2" fill="none" stroke="#c9d2d9" stroke-width="1.5"/><rect x="22" y="20" width="76" height="40" rx="5" fill="#a8401f"/><rect x="22" y="20" width="76" height="12" rx="5" fill="#c4572c"/><g fill="#7e2b12" opacity=".55"><circle cx="34" cy="42" r="1.6"/><circle cx="46" cy="50" r="1.3"/><circle cx="58" cy="40" r="1.5"/><circle cx="70" cy="52" r="1.4"/><circle cx="84" cy="44" r="1.6"/><circle cx="40" cy="54" r="1.2"/><circle cx="76" cy="38" r="1.2"/><circle cx="90" cy="54" r="1.3"/></g><path d="M26 24 h40" stroke="#fff" stroke-opacity=".35" stroke-width="3" stroke-linecap="round"/></svg>`;
+const GUAYABA=`<img src="guayabas.jpg" alt="" style="width:120px;height:auto;border-radius:14px">`;
 const guayabas=()=>broma(GUAYABA,"¡Agarra guayabas!","Que van a hacer falta… 🚴‍♂️","#a8401f");
 const frio=()=>broma("🥶","¡El frío es una sensación!","Guantes, braga y a pedalear 🧤","#1565c0");
 const calor=()=>broma("🥵","¡El calor es una sensación!","Bidones llenos y crema, que vais a freír 🔥","#d84315");
