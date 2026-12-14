@@ -155,6 +155,9 @@ const GUAYABA=`<img src="guayabas.jpg" alt="" style="width:120px;height:auto;bor
 const guayabas=()=>broma(GUAYABA,"¡Agarra guayabas!","Que van a hacer falta… 🚴‍♂️","#a8401f");
 const frio=()=>broma("🥶","¡El frío es una sensación!","Guantes, braga y a pedalear 🧤","#1565c0");
 const calor=()=>broma("🥵","¡El calor es una sensación!","Bidones llenos y crema, que vais a freír 🔥","#d84315");
+const vaquerito=()=>broma(`<img src="vaquerito.jpg" alt="" style="height:150px;width:auto">`,"¡No te olvides el vaquerito!","Que en el Traga no perdonan 🥃","#6b8e00");
+const esTraga=id=>{const b=bar(id);return !!b&&/traga/i.test(b.nombre||"")};
+const bromaBar=(id,excl)=>{if(esTraga(id))vaquerito();else if(repiteBar(id,excl))otraVez()};
 const sinGps=()=>broma("🧭","¡Sin GPS como los de antes!","A la aventura, con mapa de papel y buena memoria 🗺","#00838f");
 const otraVez=()=>broma("🔁","¿Otra vez aquí?","Ya os conocen hasta el nombre del perro 🐶","#e08a00");
 const repiteBar=(id,excl)=>{if(!id)return false;const u=D.salidas.filter(x=>x.almuerzo_id&&x.estado!=="cancelada"&&x.id!==excl).sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,3);return u.length===3&&u.every(x=>x.almuerzo_id===id)};
@@ -205,7 +208,7 @@ function formRapida(){
   $("rRuta").onchange=()=>{const r=ruta($("rRuta").value);if(!r)return;if(r.km){$("rKm").value=r.km;kmBroma(r.km)}if(r.modalidad&&MOD[r.modalidad]){F.mod=r.modalidad;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x.dataset.m===F.mod))}};
   wxVivo(()=>{const r=ruta($("rRuta").value);return{fecha:$("rFec").value,hora:$("rHor").value,km:$("rKm").value||r?.km,modalidad:F.mod,gpx_url:r?.gpx_url||null,ruta_id:$("rRuta").value}},["rFec","rHor","rKm","rRuta","segMod","segDia"]);
   const avR=()=>{const e=$("rAlmAv");if(e)e.innerHTML=F.alm?avisoCierre(bar($("rAlm").value),$("rFec").value):""};["rAlm","rFec","rRuta"].forEach(id=>$(id)?.addEventListener("change",()=>setTimeout(avR,30)));$("rSegAlm").addEventListener("click",()=>setTimeout(avR,30));
-  bromasForm("rHor","rKm");$("rAlm")?.addEventListener("change",()=>{if(repiteBar($("rAlm").value))otraVez()});
+  bromasForm("rHor","rKm");$("rAlm")?.addEventListener("change",()=>bromaBar($("rAlm").value));
   $("fRap").onsubmit=async e=>{e.preventDefault();if($("rHor").value>"07:00"&&!$("rHor").dataset.gandul)gandul();else if(!$("rRuta").value&&!F.gpx)sinGps();$("rOk").disabled=true;$("rErr").textContent="";
     const r=ruta($("rRuta").value);
     const row={modalidad:F.mod,ruta_id:r?.id||null,titulo:r?r.nombre:"Salida de "+me.nombre,fecha:$("rFec").value,hora:$("rHor").value,punto:valPunto("rPun"),km:$("rKm").value||r?.km||null,desnivel:r?.desnivel||null,gpx_url:r?.gpx_url||null,enlace:r?.enlace||null,almuerzo_id:F.alm?($("rAlm").value||null):null,almuerzo_txt:F.alm?null:SINALM,notas:$("rNot").value.trim()||null};
@@ -603,7 +606,7 @@ function formSalida(s){
   $("segAlm").onclick=e=>{const b=e.target.closest("button");if(!b)return;F.alm=b.dataset.al==="1";if(!F.alm)desmayao();[...$("segAlm").children].forEach(x=>x.classList.toggle("on",x===b));$("almBox").hidden=!F.alm};
   wxVivo(()=>({fecha:$("sFec").value,hora:$("sHor").value,km:$("sKm").value,modalidad:F.mod,gpx_url:F.gpx,ruta_id:$("sRuta").value,almuerzo_id:F.alm?$("sAlm").value:null}),["sFec","sHor","sKm","sRuta","sGpx","segMod"]);
   const avS=()=>{const e=$("sAlmAv");if(e)e.innerHTML=avisoCierre(bar($("sAlm").value),$("sFec").value)};["sAlm","sFec","sRuta"].forEach(id=>$(id)?.addEventListener("change",()=>setTimeout(avS,30)));avS();
-  bromasForm("sHor","sKm");$("sAlm")?.addEventListener("change",()=>{if(repiteBar($("sAlm").value,F.id))otraVez()});
+  bromasForm("sHor","sKm");$("sAlm")?.addEventListener("change",()=>bromaBar($("sAlm").value,F.id));$("sCer")?.addEventListener("change",()=>{if(esTraga($("sCer").value))vaquerito()});
   $("fSal").onsubmit=async e=>{e.preventDefault();if(!F.id&&$("sHor").value>"07:00"&&!$("sHor").dataset.gandul)gandul();else if(!F.id&&!$("sRuta").value&&!F.gpx&&!$("sEnl")?.value)sinGps();$("sOk").disabled=true;$("sErr").textContent="";
     const row={modalidad:F.mod,ruta_id:$("sRuta").value||null,titulo:$("sTit").value.trim(),fecha:$("sFec").value,hora:$("sHor").value,punto:valPunto("sPun"),km:$("sKm").value||null,desnivel:$("sDes").value||null,nivel:$("sNiv").value||null,ritmo:$("sRit").value.trim()||null,gpx_url:F.gpx,enlace:safeUrl($("sEnl").value.trim())||null,almuerzo_id:F.alm?($("sAlm").value||null):null,almuerzo_txt:F.alm?(sinAlm(F.id&&D.salidas.find(x=>x.id===F.id))?null:(D.salidas.find(x=>x.id===F.id)?.almuerzo_txt||null)):SINALM,cerveza_id:$("sCer").value||null,livetrack:safeUrl($("sLiv").value.trim())||null,plazas:$("sPlz").value||null,notas:$("sNot").value.trim()||null};
     if(F.lat){row.lat=F.lat;row.lon=F.lon}
