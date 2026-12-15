@@ -467,13 +467,13 @@ function nuevoMapa(el,center,z){if(!window.L)return null;const m=L.map(el,{zoomC
 const pin=(c,t)=>L.divIcon({className:"",html:`<div style="background:${c};color:#fff;border-radius:14px;padding:3px 7px;font:700 12px Ubuntu,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap">${t}</div>`,iconSize:null});
 
 /* ---------- navegación ---------- */
-let RUTA_ANT="",ENTRANDO=false;
+let RUTA_ANT="",RUTA_PREV="",ENTRANDO=false;
 function route(){
   const h=(location.hash||"#salidas").slice(1);const[v,id]=h.split(/-(.+)/);marcarVisto();if(v==="salidas"||!v)checkCama();document.documentElement.classList.toggle("grande",!!LS("ccm-grande")&&v!=="mapa");
   document.querySelectorAll(".tabs a").forEach(a=>a.classList.toggle("on",a.dataset.t===v||(v==="salida"&&a.dataset.t==="salidas")||(v==="bar"&&a.dataset.t==="bares")));
   if(heroMap){heroMap.remove();heroMap=null}if(mapa){mapa.remove();mapa=null}aquiMk=null;window.cancelarAqui=null;if(modoMapa==="aqui")modoMapa=null;
   const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev,ciclofest:vCiclofest,puertos:vPuertos,resumen:vResumen,documentos:vDocs,cal:vCal,junta:vJunta,calor:vCalor,bolsa:vBolsa,cfdirecto:vCfDirecto,viaje:vViaje}[v]||vSalidas;
-  const cur=v+(id?"-"+id:"");ENTRANDO=RUTA_ANT!==cur;RUTA_ANT=cur;
+  const cur=v+(id?"-"+id:"");ENTRANDO=RUTA_ANT!==cur;if(ENTRANDO){RUTA_PREV=RUTA_ANT;RUTA_ANT=cur}
   $("view").innerHTML="";fn(id);window.scrollTo(0,0);if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
   $("bAtras").hidden=(v==="salidas"||!v)&&!id;
   $("devTag").hidden=!me.dev;
@@ -860,7 +860,7 @@ function formFija(){$("pane").innerHTML=`<h2>Nueva salida fija</h2><form class="
 
 /* ---------- marchas ---------- */
 function vMarchas(){const ev=D.eventos.slice().sort((a,b)=>a.fecha.localeCompare(b.fecha)).filter(e=>e.fecha>=hoyISO());
-  $("view").innerHTML=`<h2>Viajes, marchas y eventos</h2>${htmlViajes()}${ev.map(e=>{const ap=D.evento_apuntados.filter(x=>x.evento_id===e.id),yo=ap.some(x=>x.device===me.device);return `<div class="card"><div class="row sp"><div><b>${esc(e.nombre)}</b><div class="muted">${esc(fDia(e.fecha))} · ${esc(e.lugar||"")} · ${esc(e.modalidad||"")}</div></div>${safeUrl(e.enlace)?`<a href="${esc(e.enlace)}" target="_blank" rel="noopener">Web</a>`:""}</div><div class="ppl" style="margin:8px 0">${ap.map(x=>`<span>${esc(x.autor)}</span>`).join("")||`<span class="n">Nadie del club apuntado</span>`}</div><button class="btn sm ${yo?"p":""}" data-ev="${esc(e.id)}">${yo?"Voy ✓":"Yo voy"}</button>${puedo(e)?` <button class="btn sm r" data-delev="${esc(e.id)}">Borrar</button>`:""}</div>`}).join("")||`<div class="empty">No hay marchas apuntadas.</div>`}<button class="btn p" data-act="nuevoevento" style="width:100%">Añadir marcha o evento</button>`}
+  $("view").innerHTML=`<h2>Viajes, marchas y eventos</h2>${htmlViajes()}${ev.map(e=>{const ap=D.evento_apuntados.filter(x=>x.evento_id===e.id),yo=ap.some(x=>x.device===me.device);return `<div class="card"><div class="row sp"><div><b>${esc(e.nombre)}</b><div class="muted">${esc(fDia(e.fecha))} · ${esc(e.lugar||"")} · ${esc(e.modalidad||"")}</div></div>${safeUrl(e.enlace)?`<a href="${esc(e.enlace)}" target="_blank" rel="noopener">Web</a>`:""}</div><div class="ppl" style="margin:8px 0">${ap.map(x=>`<span>${esc(x.autor)}</span>`).join("")||`<span class="n">Nadie del club apuntado</span>`}</div><button class="btn sm ${yo?"p":""}" data-ev="${esc(e.id)}">${yo?"Voy ✓":"Yo voy"}</button>${puedo(e)?` <button class="btn sm r" data-delev="${esc(e.id)}">Borrar</button>`:""}</div>`}).join("")||`<div class="empty">No hay marchas apuntadas.</div>`}<button class="btn p" data-act="nuevoevento" style="width:100%">Añadir marcha o evento</button>`;if(ENTRANDO)setTimeout(guela,400)}
 function formEvento(){$("pane").innerHTML=`<h2>Marcha o evento</h2><form class="f" id="fE"><label>Nombre<input id="eN" required maxlength="80"></label><div class="two"><label>Fecha<input type="date" id="eF" required></label><label>Modalidad<select id="eM"><option>Carretera</option><option>Montaña</option><option>e-MTB</option><option>Social</option></select></label></div><label>Lugar<input id="eL" maxlength="60"></label><label>Web de inscripción<input id="eW" type="url"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Guardar</button></div></form>`;$("sheet").classList.add("on");
   $("fE").onsubmit=async e=>{e.preventDefault();try{await ins("eventos",{nombre:$("eN").value.trim(),fecha:$("eF").value,modalidad:$("eM").value,lugar:$("eL").value.trim()||null,enlace:safeUrl($("eW").value.trim())||null,autor:me.nombre}).then(r=>avisaNuevo("marcha",r));cerrar();recargar("eventos")}catch(err){toast(err.message)}}}
 
@@ -929,7 +929,7 @@ function vViaje(id){const v=(D.viajes||[]).find(x=>x.id===id);if(!v){location.ha
   <div class="muted" style="margin-top:8px;font-size:12px">La app solo lleva la cuenta: el dinero se paga por Bizum o transferencia.</div></div>`;
   h+=`<div class="btns">${mia||org?`<button class="btn" data-vmsg>📣 Avisar a los que van</button>`:""}<button class="btn" data-vwa>Compartir por WhatsApp</button></div>${org?`<div class="btns" style="margin-top:8px"><button class="btn" data-veditar>Editar viaje</button><button class="btn r" data-vborrar>Borrar viaje</button></div>`:""}`;
   $("view").innerHTML=h;
-  if(ENTRANDO)setTimeout(guela,400);
+  if(ENTRANDO&&RUTA_PREV!=="marchas")setTimeout(guela,400);
   const q=s=>$("view").querySelectorAll(s);
   q("[data-vnoche]").forEach(i=>i.onchange=()=>i.parentElement.classList.toggle("on",i.checked));
   const btn=(s,f)=>{const b=$("view").querySelector(s);if(b)b.onclick=async()=>{try{await f(b)}catch(err){toast(err.message)}}};
