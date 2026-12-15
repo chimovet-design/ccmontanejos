@@ -467,13 +467,14 @@ function nuevoMapa(el,center,z){if(!window.L)return null;const m=L.map(el,{zoomC
 const pin=(c,t)=>L.divIcon({className:"",html:`<div style="background:${c};color:#fff;border-radius:14px;padding:3px 7px;font:700 12px Ubuntu,sans-serif;border:2px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.4);white-space:nowrap">${t}</div>`,iconSize:null});
 
 /* ---------- navegación ---------- */
+let RUTA_ANT="",ENTRANDO=false;
 function route(){
   const h=(location.hash||"#salidas").slice(1);const[v,id]=h.split(/-(.+)/);marcarVisto();if(v==="salidas"||!v)checkCama();document.documentElement.classList.toggle("grande",!!LS("ccm-grande")&&v!=="mapa");
   document.querySelectorAll(".tabs a").forEach(a=>a.classList.toggle("on",a.dataset.t===v||(v==="salida"&&a.dataset.t==="salidas")||(v==="bar"&&a.dataset.t==="bares")));
   if(heroMap){heroMap.remove();heroMap=null}if(mapa){mapa.remove();mapa=null}aquiMk=null;window.cancelarAqui=null;if(modoMapa==="aqui")modoMapa=null;
   const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev,ciclofest:vCiclofest,puertos:vPuertos,resumen:vResumen,documentos:vDocs,cal:vCal,junta:vJunta,calor:vCalor,bolsa:vBolsa,cfdirecto:vCfDirecto,viaje:vViaje}[v]||vSalidas;
-  $("view").innerHTML="";fn(id);window.scrollTo(0,0);
-  const cur=v+(id?"-"+id:"");if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
+  const cur=v+(id?"-"+id:"");ENTRANDO=RUTA_ANT!==cur;RUTA_ANT=cur;
+  $("view").innerHTML="";fn(id);window.scrollTo(0,0);if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
   $("bAtras").hidden=(v==="salidas"||!v)&&!id;
   $("devTag").hidden=!me.dev;
 }
@@ -928,7 +929,7 @@ function vViaje(id){const v=(D.viajes||[]).find(x=>x.id===id);if(!v){location.ha
   <div class="muted" style="margin-top:8px;font-size:12px">La app solo lleva la cuenta: el dinero se paga por Bizum o transferencia.</div></div>`;
   h+=`<div class="btns">${mia||org?`<button class="btn" data-vmsg>📣 Avisar a los que van</button>`:""}<button class="btn" data-vwa>Compartir por WhatsApp</button></div>${org?`<div class="btns" style="margin-top:8px"><button class="btn" data-veditar>Editar viaje</button><button class="btn r" data-vborrar>Borrar viaje</button></div>`:""}`;
   $("view").innerHTML=h;
-  {let vg=[];try{vg=JSON.parse(LS("ccm-guela")||"[]")}catch(_){}if(!vg.includes(v.id)){vg.push(v.id);LS("ccm-guela",JSON.stringify(vg.slice(-50)));setTimeout(guela,400)}}
+  if(ENTRANDO)setTimeout(guela,400);
   const q=s=>$("view").querySelectorAll(s);
   q("[data-vnoche]").forEach(i=>i.onchange=()=>i.parentElement.classList.toggle("on",i.checked));
   const btn=(s,f)=>{const b=$("view").querySelector(s);if(b)b.onclick=async()=>{try{await f(b)}catch(err){toast(err.message)}}};
