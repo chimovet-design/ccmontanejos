@@ -167,6 +167,7 @@ const benidorm=()=>broma("🌞","Esto es Montanejos, no Benidorm","En agosto des
 const FIMG=`<img src="fornas.jpg" alt="" style="height:170px;width:auto;border-radius:50%/42%;border:5px solid #c9a227;box-shadow:0 4px 14px rgba(0,0,0,.25)">`;
 const fornas=()=>broma(FIMG,"¡El Fornás te está mirando!","¿Un fin de semana y no vienes? 👀","#5d4037");
 const noAprueba=()=>broma(FIMG,"El Fornás no lo aprueba","Borrar una salida con gente apuntada… 😒","#5d4037");
+const guela=()=>broma(FIMG,"Ieeeeee a mí no me deiseu de nou en la güela ehhhh!!!!","","#5d4037");
 const fotoFuera=()=>broma(FIMG,"¡Esa foto no la ve el Fornás!","Borrada para siempre 🙈","#5d4037");
 const en1920=()=>broma(FIMG,"El Fornás ya estaba allí en 1920","Y sin cambio de marchas 🎩","#5d4037");
 const tocho=()=>broma(FIMG,"¡Ni el Fornás se acuerda de tanto!","Menudo testamento has escrito 📜","#5d4037");
@@ -927,6 +928,7 @@ function vViaje(id){const v=(D.viajes||[]).find(x=>x.id===id);if(!v){location.ha
   <div class="muted" style="margin-top:8px;font-size:12px">La app solo lleva la cuenta: el dinero se paga por Bizum o transferencia.</div></div>`;
   h+=`<div class="btns">${mia||org?`<button class="btn" data-vmsg>📣 Avisar a los que van</button>`:""}<button class="btn" data-vwa>Compartir por WhatsApp</button></div>${org?`<div class="btns" style="margin-top:8px"><button class="btn" data-veditar>Editar viaje</button><button class="btn r" data-vborrar>Borrar viaje</button></div>`:""}`;
   $("view").innerHTML=h;
+  {let vg=[];try{vg=JSON.parse(LS("ccm-guela")||"[]")}catch(_){}if(!vg.includes(v.id)){vg.push(v.id);LS("ccm-guela",JSON.stringify(vg.slice(-50)));setTimeout(guela,400)}}
   const q=s=>$("view").querySelectorAll(s);
   q("[data-vnoche]").forEach(i=>i.onchange=()=>i.parentElement.classList.toggle("on",i.checked));
   const btn=(s,f)=>{const b=$("view").querySelector(s);if(b)b.onclick=async()=>{try{await f(b)}catch(err){toast(err.message)}}};
