@@ -928,7 +928,7 @@ async function sitiosZona(p){const k=p.map(x=>(+x).toFixed(3)).join(",");if(ZONA
         const n=t.name||(ti==="agua"?"Fuente":"");if(!n)return null;
         return {id:e.type[0]+e.id,ti,n,la,lo,tel:t.phone||t["contact:phone"]||"",h:t.opening_hours||"",pueblo:t["addr:city"]||"",alt:t.ele||"",d:dist(p,[la,lo])}}).filter(Boolean).sort((a,b)=>a.d-b.d);
       try{sessionStorage.setItem("ccm-zona|"+k,JSON.stringify(out))}catch(_){}return ZONAV[k]=out}catch(_){}}
-  throw new Error("No se han podido cargar los sitios de la zona. Prueba más tarde.")}
+  throw new Error("Los servidores de OpenStreetMap van lentos ahora mismo.")}
 
 /* tiempo previsto en el destino (Open-Meteo) */
 const WXV={};
@@ -1091,7 +1091,7 @@ function tabZona(v,c,mia,org){const ss=D.viaje_sitios.filter(s=>s.viaje_id===v.i
     if(mapa&&window.L){if(capa)capa.remove();capa=L.layerGroup(xs.map(s=>L.marker([s.la,s.lo],{icon:pin("#3a8f2b",SITIO[s.ti][0])}).bindPopup(esc(s.n)))).addTo(mapa)}};
   (async()=>{try{P=await geoViaje(v);if(!$("vZl"))return;if(!P){$("vZl").textContent="Pon el destino o la dirección del alojamiento (Editar viaje) para ver los sitios de la zona.";$("vZmap").hidden=true;return}
     if(mapa){mapa.remove();mapa=null}mapa=nuevoMapa($("vZmap"),P,13);if(mapa)L.marker(P,{icon:pin("#d9342b","🏡")}).addTo(mapa);
-    TODOS=await sitiosZona(P);if($("vZl"))pintaZona()}catch(err){if($("vZl"))$("vZl").textContent=err.message}})()}
+    TODOS=await sitiosZona(P);if($("vZl"))pintaZona()}catch(err){const el=$("vZl");if(el){el.innerHTML=esc(err.message)+` <button class="btn sm" id="vZr">Reintentar</button>`;$("vZr").onclick=()=>tabZona(v,c,mia,org)}}})()}
 function formSitio(v,s){s=s||{};
   $("pane").innerHTML=`<h2>${s.id?esc(s.nombre):"Añadir un sitio"}</h2><form class="f" id="fS">${s.id?"":`<label>Nombre<input id="sN" required maxlength="80" placeholder="Restaurante Casa Pepe"></label><div class="two"><label>Tipo<select id="sT">${Object.entries(SITIO).map(([k,[i,t]])=>`<option value="${k}">${i} ${t}</option>`).join("")}</select></label><label>Pueblo<input id="sP" maxlength="60" value="${esc(v.destino||"")}"></label></div><label>Teléfono<input id="sTe" type="tel" maxlength="30"></label>`}
   <label>Estado<select id="sE"><option value="idea" ${s.estado!=="reservado"?"selected":""}>💡 Idea (aún sin reservar)</option><option value="reservado" ${s.estado==="reservado"?"selected":""}>✅ Reservado</option></select></label>
