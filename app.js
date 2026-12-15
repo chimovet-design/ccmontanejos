@@ -768,14 +768,20 @@ function vAvisosApp(){
 
 /* ---------- bares ---------- */
 let tipoBar="almuerzo";
+let FBAR="";
 function vBares(){
   const lista=D.bares.filter(b=>(b.tipo||"almuerzo")===tipoBar||b.tipo==="ambos").map(b=>({b,n:nota(b),c:D.resenas.filter(r=>r.bar_id===b.id).length})).sort((a,b)=>(b.n??-1)-(a.n??-1)||a.b.nombre.localeCompare(b.b.nombre));
-  $("view").innerHTML=`<div class="chips"><button class="chip ${tipoBar==="almuerzo"?"on":""}" data-tb="almuerzo">Almuerzos</button><button class="chip ${tipoBar==="cerveza"?"on":""}" data-tb="cerveza">Cerveza al acabar</button><button class="btn sm p" data-act="nuevalista" style="margin-left:auto;flex:none;white-space:nowrap;padding:0 12px" aria-label="Crear lista de almuerzo">+ Lista</button></div>
-  <div class="lbl">Ranking del club</div>${lista.map((x,i)=>`<div class="item" data-go="#bar-${esc(x.b.id)}"><div style="width:30px;text-align:center;font-weight:700;color:var(--mute)">${i+1}</div><div class="grow"><div class="t">${esc(x.b.nombre)}</div><div class="muted">${esc(x.b.pueblo||"")} · ${x.c} reseña${x.c===1?"":"s"}</div></div><div style="text-align:right"><b>${fmtN(x.n)}</b><div class="stars" style="font-size:12px">${x.n?"★".repeat(Math.round(x.n)):""}</div></div></div>`).join("")||`<div class="empty">No hay bares.</div>`}
+  $("view").innerHTML=`<div class="chips barchips"><button class="chip ${tipoBar==="almuerzo"?"on":""}" data-tb="almuerzo">Almuerzos</button><button class="chip ${tipoBar==="cerveza"?"on":""}" data-tb="cerveza">Cerveza al acabar</button><button class="btn sm p" data-act="nuevalista" style="margin-left:auto;flex:none;white-space:nowrap;padding:0 12px">+ Lista de almuerzo</button></div>
+  <input id="bBus" class="bbus" value="${esc(FBAR)}" placeholder="🔎 Busca un pueblo o un bar" autocomplete="off"><div id="bLista"></div>
   <div class="lbl">Listas de almuerzo</div>${D.listas.filter(l=>!l.salida_id&&l.fecha>=hoyISO()).map(l=>`<div class="item" data-go="#lista-${esc(l.id)}"><div class="grow"><div class="t">${esc(l.titulo)}</div><div class="muted">${esc(fDia(l.fecha))} · ${esc(bar(l.bar_id)?.nombre||"")} · ${D.lista_apuntados.filter(a=>a.lista_id===l.id).reduce((n,a)=>n+(a.personas||1),0)} apuntados</div></div><span>›</span></div>`).join("")||`<div class="muted" style="margin:0 2px 10px">No hay listas abiertas.</div>`}
-  <button class="btn" data-act="nuevalista" style="width:100%">Crear lista de almuerzo</button>
+  
   <button class="fab" data-act="nuevobar" aria-label="Añadir bar">+</button>`;
-}
+;
+  const pinta=()=>{const q=nrmTxt($("bBus").value);FBAR=$("bBus").value;const xs=lista.filter(x=>!q||nrmTxt(x.b.pueblo).includes(q)||nrmTxt(x.b.nombre).includes(q));
+    const grupos={};xs.forEach(x=>{const p=(x.b.pueblo||"Sin pueblo").trim();(grupos[p]=grupos[p]||[]).push(x)});
+    const ps=Object.keys(grupos).sort((a,b)=>(a==="Montanejos"?-1:b==="Montanejos"?1:a.localeCompare(b,"es")));
+    $("bLista").innerHTML=ps.map(p=>`<div class="bpue">📍 ${esc(p)} <span class="muted">· ${grupos[p].length}</span></div>${grupos[p].map(x=>`<div class="item" data-go="#bar-${esc(x.b.id)}"><div class="grow"><div class="t">${esc(x.b.nombre)}</div><div class="muted">${x.c} reseña${x.c===1?"":"s"}</div></div><div style="text-align:right"><b>${fmtN(x.n)}</b><div class="stars" style="font-size:12px">${x.n?"★".repeat(Math.round(x.n)):""}</div></div></div>`).join("")}`).join("")||`<div class="empty">${q?"No hay ningún sitio en «"+esc($("bBus").value)+"».":"No hay bares."}</div>`};
+  pinta();$("bBus").oninput=pinta}
 function vBar(id){setTimeout(()=>rutasPorBar(id),50);
   const b=bar(id);if(!b){location.hash="#bares";return}
   const rs=D.resenas.filter(r=>r.bar_id===b.id),mia=rs.find(r=>r.device===me.device),n=nota(b);
