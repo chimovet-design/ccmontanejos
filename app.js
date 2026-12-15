@@ -23,7 +23,9 @@ let me={device:LS("ccm-device"),nombre:LS("ccm-nombre"),club:LS("ccm-club"),junt
 if(!me.device){me.device="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);LS("ccm-device",me.device)}
 const H=(extra)=>Object.assign({apikey:CFG.key,"Content-Type":"application/json","x-club":me.club,"x-device":me.device},me.junta?{"x-junta":me.junta}:{},extra||{});
 async function api(path,opt={}){
-  const r=await fetch(CFG.url+"/rest/v1/"+path,{method:opt.method||"GET",headers:H(opt.prefer?{Prefer:opt.prefer}:{}),body:opt.body?JSON.stringify(opt.body):undefined});
+  const ac=new AbortController(),to=setTimeout(()=>ac.abort(),opt.method&&opt.method!=="GET"?30000:20000);let r;
+  try{r=await fetch(CFG.url+"/rest/v1/"+path,{method:opt.method||"GET",signal:ac.signal,headers:H(opt.prefer?{Prefer:opt.prefer}:{}),body:opt.body?JSON.stringify(opt.body):undefined})}
+  catch(e){throw new Error(e.name==="AbortError"?"La conexión va muy lenta. Prueba otra vez.":"Sin conexión. Prueba otra vez.")}finally{clearTimeout(to)}
   if(!r.ok){let t="";try{t=(await r.json()).message}catch(_){}throw new Error(t||("Error "+r.status))}
   if(r.status===204)return null;const tx=await r.text();return tx?JSON.parse(tx):null;
 }
@@ -51,19 +53,28 @@ const puedo=row=>row&&(row.device===me.device||!!me.junta);
 /* ---------- datos ---------- */
 const T=["salidas","asistencias","bares","resenas","rutas","fijas","avisos","zonas","fuentes","votaciones","votos","eventos","evento_apuntados","pedidos","pedido_lineas","socios","fotos","comentarios","listas","lista_apuntados","colaboradores","puertos","puertos_hechos","retos","documentos","lecturas","datos_club","valoraciones","material","cf_puestos","cf_presentes","viajes","viaje_apuntados","viaje_gastos","viaje_pagos","viaje_sitios","viaje_plan","viaje_cosas","viaje_habitaciones"];
 const D={};T.forEach(t=>D[t]=[]);
+const FIRMA={};let ULTCARGA=0;
 async function cargar(){
-  const res=await Promise.all(T.map(t=>api(t+"?select=*").catch(()=>[])));
-  T.forEach((t,i)=>D[t]=res[i]||[]);
+  const res=await Promise.all(T.map(t=>api(t+"?select=*").catch(()=>null)));
+  let cambio=false,falla=0;
+  T.forEach((t,i)=>{if(!res[i]){falla++;return}const f=JSON.stringify(res[i]);if(f!==FIRMA[t]){FIRMA[t]=f;D[t]=res[i];cambio=true}});
+  if(falla===T.length)throw new Error("Sin conexión. Prueba otra vez.");
+  ULTCARGA=Date.now();
   await cargarCumplesHoy();await materializarFijas();
-}
-async function recargar(...ts){const res=await Promise.all(ts.map(t=>api(t+"?select=*").catch(()=>null)));ts.forEach((t,i)=>{if(res[i])D[t]=res[i]});route()}
+  if(cambio)guardaCopia();
+  return cambio}
+function guardaCopia(){try{const o={};T.forEach(t=>o[t]=D[t]);const s=JSON.stringify({t:Date.now(),d:o});if(s.length<2500000)localStorage.setItem("ccm-copia",s);else localStorage.removeItem("ccm-copia")}catch(_){try{localStorage.removeItem("ccm-copia")}catch(__){}}}
+function leeCopia(){try{const j=JSON.parse(localStorage.getItem("ccm-copia")||"null");if(!j||!j.d)return false;T.forEach(t=>{if(Array.isArray(j.d[t]))D[t]=j.d[t]});return true}catch(_){return false}}
+let GCT=null;async function recargar(...ts){const res=await Promise.all(ts.map(t=>api(t+"?select=*").catch(()=>null)));ts.forEach((t,i)=>{if(res[i]){D[t]=res[i];FIRMA[t]=JSON.stringify(res[i])}});route();clearTimeout(GCT);GCT=setTimeout(guardaCopia,1500)}
 const bar=id=>D.bares.find(b=>b.id===id);
 const ruta=id=>D.rutas.find(r=>r.id===id);
 const nota=b=>{const rs=D.resenas.filter(r=>r.bar_id===b.id);if(!rs.length)return null;const v=rs.map(r=>[r.almuerzo,r.precio,r.trato,r.bicis].filter(Boolean)).flat();return v.length?v.reduce((a,c)=>a+c,0)/v.length:null};
 const fmtN=n=>n==null?"—":n.toFixed(1).replace(".",",");
-const asis=id=>D.asistencias.filter(a=>a.salida_id===id);
+const IDXC=new Map();
+function indice(t,k){const arr=D[t]||[],c=IDXC.get(t+"|"+k);if(c&&c.arr===arr&&c.n===arr.length)return c.m;const m=new Map();for(const x of arr){const v=x[k];let l=m.get(v);if(!l)m.set(v,l=[]);l.push(x)}IDXC.set(t+"|"+k,{arr,n:arr.length,m});return m}
+const asis=id=>(indice("asistencias","salida_id").get(id)||[]).slice();
 const proximas=()=>D.salidas.filter(s=>s.fecha>=hoyISO()).sort((a,b)=>(a.fecha+(a.hora||"")).localeCompare(b.fecha+(b.hora||"")));
-const pasadas=()=>D.salidas.filter(s=>s.fecha<hoyISO()&&s.estado!=="cancelada");
+let PASC=null;const pasadas=()=>{const h=hoyISO(),nc=D.salidas.reduce((n,s)=>n+(s.estado==="cancelada"?1:0),0);if(!PASC||PASC.arr!==D.salidas||PASC.n!==D.salidas.length||PASC.h!==h||PASC.nc!==nc)PASC={arr:D.salidas,n:D.salidas.length,h,nc,r:D.salidas.filter(s=>s.fecha<h&&s.estado!=="cancelada")};return PASC.r.slice()};
 
 /* salidas fijas: crea las de los próximos 14 días */
 async function materializarFijas(){
@@ -474,7 +485,7 @@ function route(){
   if(heroMap){heroMap.remove();heroMap=null}if(mapa){mapa.remove();mapa=null}aquiMk=null;window.cancelarAqui=null;if(modoMapa==="aqui")modoMapa=null;
   const fn={salidas:vSalidas,salida:vSalida,lista:vLista,bares:vBares,bar:vBar,mapa:vMapa,fotos:vFotos,club:vClub,rutas:vRutas,fijas:vFijas,marchas:vMarchas,pedidos:vPedidos,pedido:vPedido,socios:vSocios,avisosapp:vAvisosApp,ajustes:vAjustes,dev:vDev,ciclofest:vCiclofest,puertos:vPuertos,resumen:vResumen,documentos:vDocs,cal:vCal,junta:vJunta,calor:vCalor,bolsa:vBolsa,cfdirecto:vCfDirecto,viaje:vViaje}[v]||vSalidas;
   const cur=v+(id?"-"+id:"");ENTRANDO=RUTA_ANT!==cur;if(ENTRANDO){RUTA_PREV=RUTA_ANT;RUTA_ANT=cur}
-  $("view").innerHTML="";fn(id);window.scrollTo(0,0);if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
+  const y=ENTRANDO?0:window.scrollY;$("view").innerHTML="";fn(id);window.scrollTo(0,y);if(PILA.length>1&&PILA[PILA.length-2]===cur)PILA.pop();else if(PILA[PILA.length-1]!==cur)PILA.push(cur);
   $("bAtras").hidden=(v==="salidas"||!v)&&!id;
   $("devTag").hidden=!me.dev;
 }
@@ -1200,7 +1211,7 @@ function htmlValorar(s,mia){if(s.estado==="cancelada"||s.fecha>hoyISO())return "
   if(!VAL||VAL.sid!==s.id)VAL={sid:s.id,nota:mio?.nota||0,et:new Set(mio?.etiquetas||[]),edit:!mio};
   let h=`<div class="card"><h3 style="margin-bottom:6px">⭐ ¿Qué tal la ruta?</h3>${todas.length?`<div style="margin-bottom:8px">${resVal(todas)}</div>`:""}`;
   if(puedoV){if(VAL.edit)h+=`<div class="vstars">${[1,2,3,4,5].map(n=>`<button data-vnota="${n}" class="${n<=VAL.nota?"on":""}">★</button>`).join("")}</div><div class="vchips">${ETQ.map(e=>`<button class="btn sm ${VAL.et.has(e)?"p":""}" data-vetq="${esc(e)}">${esc(e)}</button>`).join("")}</div><input id="vCom" maxlength="200" placeholder="Comentario (opcional)" value="${esc(mio?.comentario||"")}" style="width:100%;margin:8px 0"><button class="btn p" data-vguarda style="width:100%">Guardar valoración</button>`;
-    else h+=`<div class="muted">Tu nota: ${"★".repeat(mio.nota)}${mio.etiquetas?.length?" · "+mio.etiquetas.map(esc).join(", "):""}</div><button class="btn sm" data-vedit style="margin-top:6px">Cambiar</button>`}
+    else{const mv=mio||{nota:VAL.nota,etiquetas:[...VAL.et]};h+=`<div class="muted">Tu nota: ${"★".repeat(mv.nota||0)}${mv.etiquetas?.length?" · "+mv.etiquetas.map(esc).join(", "):""}</div><button class="btn sm" data-vedit style="margin-top:6px">Cambiar</button>`}}
   return h+`</div>`}
 document.addEventListener("click",async e=>{const n=e.target.closest("[data-vnota]"),t=e.target.closest("[data-vetq]");
   if(n&&VAL){VAL.nota=+n.dataset.vnota;route();return}
@@ -1211,7 +1222,7 @@ document.addEventListener("click",async e=>{const n=e.target.closest("[data-vnot
 function pendValorar(){const lim=new Date(Date.now()-4*864e5).toISOString().slice(0,10),hoy=hoyISO();
   return D.salidas.filter(s=>s.estado!=="cancelada"&&s.fecha<hoy&&s.fecha>=lim&&D.asistencias.some(a=>a.salida_id===s.id&&a.device===me.device&&a.estado==="voy")&&!vals(v=>v.salida_id===s.id&&v.device===me.device).length).sort((a,b)=>b.fecha.localeCompare(a.fecha))[0]}
 function htmlFotosAnio(a){const M=["Enero","Febrero","Marzo","Abril","Mayo","Junio","Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre"],por={};
-  D.fotos.forEach(f=>{const d=metaFoto(f).d||String(f.creado||"").slice(0,10);if(!d.startsWith(String(a)))return;const m=+d.slice(5,7)-1,vo=f.salida_id?D.asistencias.filter(x=>x.salida_id===f.salida_id&&x.estado==="voy").length:0;const sc=vo*1000+(metaFoto(f).t?100:0);if(!por[m]||sc>por[m].sc||(sc===por[m].sc&&String(f.creado)>String(por[m].f.creado)))por[m]={f,sc}});
+  D.fotos.forEach(f=>{const d=metaFoto(f).d||String(f.creado||"").slice(0,10);if(!d.startsWith(String(a)))return;const m=+d.slice(5,7)-1,vo=f.salida_id?asis(f.salida_id).filter(x=>x.estado==="voy").length:0;const sc=vo*1000+(metaFoto(f).t?100:0);if(!por[m]||sc>por[m].sc||(sc===por[m].sc&&String(f.creado)>String(por[m].f.creado)))por[m]={f,sc}});
   const ks=Object.keys(por).map(Number).sort((x,y)=>x-y);if(!ks.length)return "";
   return `<h2>El año en fotos</h2><div class="afotos">${ks.map(m=>{const f=por[m].f,t=metaFoto(f).t;return `<button data-foto="${esc(f.id)}"><img loading="lazy" src="${esc(urlLimpia(f.url))}" alt=""><span><b>${M[m]}</b>${t?`<small>${esc(t)}</small>`:""}</span></button>`}).join("")}</div>`}
 
@@ -1519,13 +1530,13 @@ function pideTel(){return new Promise(res=>{$("pane").innerHTML=`<h2>📱 Tu mó
   $("tlF").onsubmit=async e=>{e.preventDefault();const h=await hashTel($("tlN").value);if(!h){$("tlE").textContent="Pon los 9 números del móvil.";return}hecho=true;clearInterval(iv);cerrar();res(h)}})}
 async function vincularTel(h){if(!h)return false;let r=null;try{r=await api("rpc/vincular_tel",{method:"POST",body:{h,n:me.nombre||null}})}catch(_){return false}
   LS("ccm-tel","1");if(r&&r.device&&r.device!==me.device){me.device=r.device;LS("ccm-device",r.device);me.nombre=r.nombre;LS("ccm-nombre",r.nombre);LS("ccm-push",null);toast("Hola, "+r.nombre+": te hemos reconocido 👋");await cargar();return true}return false}
-async function entrar(club){
+async function entrar(club,silencio){
   if(!CFG.url)throw new Error("La app aún no está configurada.");
-  const r=await fetch(CFG.url+"/rest/v1/rpc/es_socio",{method:"POST",headers:{apikey:CFG.key,"Content-Type":"application/json","x-club":club},body:"{}"});
-  if(!r.ok)throw new Error("No hay conexión. Prueba en un rato.");
-  if(await r.json()!==true)throw new Error("Ese no es el código del club.");
-  me.club=club;LS("ccm-club",club);$("gate").classList.add("off");
-  $("view").innerHTML=`<div class="empty">Cargando…</div>`;await cargar();
+  const ok=(async()=>{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);let r;try{r=await fetch(CFG.url+"/rest/v1/rpc/es_socio",{method:"POST",signal:ac.signal,headers:{apikey:CFG.key,"Content-Type":"application/json","x-club":club},body:"{}"})}catch(_){throw new Error("No hay conexión. Prueba en un rato.")}finally{clearTimeout(to)}
+    if(!r.ok)throw new Error("No hay conexión. Prueba en un rato.");if(await r.json()!==true){if(silencio){LS("ccm-club",null);LS("ccm-copia",null);location.reload()}throw new Error("Ese no es el código del club.")}})();
+  if(silencio){await Promise.all([ok,cargar().then(c=>{if(c)route()})]);}
+  else{await ok;me.club=club;LS("ccm-club",club);$("gate").classList.add("off");
+  $("view").innerHTML=`<div class="empty">Cargando…</div>`;await cargar();}
   if(!LS("ccm-tel")){const h=TELG?await hashTel(TELG):null;TELG=null;await vincularTel(h||await pideTel())}
   {const mia=D.socios.find(s=>s.device===me.device);if(mia&&mia.nombre&&mia.nombre!==me.nombre){me.nombre=mia.nombre;LS("ccm-nombre",mia.nombre)}}
   if(!D.socios.some(s=>s.device===me.device)){const igual=D.socios.find(s=>!String(s.device).startsWith("pre-")&&s.nombre.trim().toLowerCase()===me.nombre.trim().toLowerCase());
@@ -1537,7 +1548,9 @@ $("gNom").value=me.nombre;
 $("gForm").onsubmit=async e=>{e.preventDefault();me.nombre=$("gNom").value.trim();TELG=$("gTel").value;if(!(await hashTel(TELG))){$("gErr").textContent="Pon tu móvil (9 números).";return}LS("ccm-nombre",me.nombre);$("gBtn").disabled=true;$("gErr").textContent="";try{await entrar($("gCod").value.trim().toLowerCase())}catch(err){$("gErr").textContent=err.message}$("gBtn").disabled=false};
 {const p=plataforma();if(p.ios&&!p.instalada){const g=$("gIos");g.hidden=false;g.innerHTML=p.safari?`<b>Para recibir avisos en iPhone</b>, instálala: botón Compartir › «Añadir a pantalla de inicio», y ábrela desde el icono.`:`<b>Para instalarla en iPhone</b>, ábrela en Safari (menú › Abrir en Safari) y luego Compartir › «Añadir a pantalla de inicio».`}}
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
-setInterval(()=>{if(!document.hidden&&me.club&&!$("sheet").classList.contains("on"))cargar().then(()=>{if(!document.activeElement||document.activeElement===document.body)route()})},120000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me.club&&!$("sheet").classList.contains("on"))cargar().then(route)});
-if(me.club&&me.nombre)entrar(me.club).catch(err=>{$("gErr").textContent=err.message});
+const quieto=()=>!$("sheet").classList.contains("on")&&!$("lb").classList.contains("on")&&(!document.activeElement||document.activeElement===document.body)&&(location.hash||"").indexOf("#mapa")!==0;
+setInterval(()=>{if(!document.hidden&&me.club&&quieto())cargar().then(c=>{if(c&&quieto())route()}).catch(()=>{})},120000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden&&me.club&&Date.now()-ULTCARGA>20000)cargar().then(c=>{if(c&&quieto())route()}).catch(()=>{})});
+if(me.club&&me.nombre){if(leeCopia()){$("gate").classList.add("off");try{route()}catch(_){}entrar(me.club,true).catch(err=>toast(err.message+" Estás viendo los últimos datos guardados."))}
+  else entrar(me.club).catch(err=>{$("gErr").textContent=err.message})}
 }
