@@ -18,6 +18,7 @@ const ZONAS={peligro:"Peligro",batida:"Batida de caza",obras:"Obras",cortada:"Pi
 const toast=t=>{const e=$("toast");e.textContent=t;e.classList.add("on");clearTimeout(toast.t);toast.t=setTimeout(()=>e.classList.remove("on"),2600)};
 
 /* ---------- sesión ---------- */
+let TELG=null;
 let me={device:LS("ccm-device"),nombre:LS("ccm-nombre"),club:LS("ccm-club"),junta:LS("ccm-junta"),dev:LS("ccm-dev")};
 if(!me.device){me.device="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);LS("ccm-device",me.device)}
 const H=(extra)=>Object.assign({apikey:CFG.key,"Content-Type":"application/json","x-club":me.club,"x-device":me.device},me.junta?{"x-junta":me.junta}:{},extra||{});
@@ -1222,6 +1223,12 @@ function preguntaYo(n){return new Promise(ok0=>{let hecho=false;const ok=v=>{if(
   <form class="f" id="pyF" hidden style="margin-top:12px"><label>Escribe tu nombre con apellido, para que no os confundan<input id="pyN" required maxlength="40" value="${esc(n)} "></label><button class="btn p">Entrar</button></form>`;$("sheet").classList.add("on");
   $("pyYo").onclick=()=>{ok("yo");cerrar()};$("pyOtro").onclick=()=>{$("pyF").hidden=false;$("pyN").focus()};
   $("pyF").onsubmit=e=>{e.preventDefault();const v=$("pyN").value.trim();if(!v||v.toLowerCase()===n.trim().toLowerCase()){$("pyN").focus();return}ok(v);cerrar()}})}
+async function hashTel(t){const d=String(t||"").replace(/\D/g,"").slice(-9);if(d.length<9)return null;const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode("ccm|"+d));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+function pideTel(){return new Promise(res=>{$("pane").innerHTML=`<h2>📱 Tu móvil</h2><p>Escríbelo una sola vez. Sirve para reconocerte aunque entres desde otro móvil y que no se dupliquen los socios.</p><p class="muted">Se guarda cifrado y nadie puede verlo.</p><form class="f" id="tlF"><input id="tlN" type="tel" inputmode="tel" autocomplete="tel" placeholder="6XX XXX XXX" required><div class="muted" id="tlE"></div><button class="btn p" style="width:100%">Continuar</button></form>`;$("sheet").classList.add("on");
+  let hecho=false;const iv=setInterval(()=>{if(!$("sheet").classList.contains("on")&&!hecho){hecho=true;clearInterval(iv);res(null)}},500);
+  $("tlF").onsubmit=async e=>{e.preventDefault();const h=await hashTel($("tlN").value);if(!h){$("tlE").textContent="Pon los 9 números del móvil.";return}hecho=true;clearInterval(iv);cerrar();res(h)}})}
+async function vincularTel(h){if(!h)return false;let r=null;try{r=await api("rpc/vincular_tel",{method:"POST",body:{h,n:me.nombre||null}})}catch(_){return false}
+  LS("ccm-tel","1");if(r&&r.device&&r.device!==me.device){me.device=r.device;LS("ccm-device",r.device);me.nombre=r.nombre;LS("ccm-nombre",r.nombre);LS("ccm-push",null);toast("Hola, "+r.nombre+": te hemos reconocido 👋");await cargar();return true}return false}
 async function entrar(club){
   if(!CFG.url)throw new Error("La app aún no está configurada.");
   const r=await fetch(CFG.url+"/rest/v1/rpc/es_socio",{method:"POST",headers:{apikey:CFG.key,"Content-Type":"application/json","x-club":club},body:"{}"});
@@ -1229,6 +1236,7 @@ async function entrar(club){
   if(await r.json()!==true)throw new Error("Ese no es el código del club.");
   me.club=club;LS("ccm-club",club);$("gate").classList.add("off");
   $("view").innerHTML=`<div class="empty">Cargando…</div>`;await cargar();
+  if(!LS("ccm-tel")){const h=TELG?await hashTel(TELG):null;TELG=null;await vincularTel(h||await pideTel())}
   {const mia=D.socios.find(s=>s.device===me.device);if(mia&&mia.nombre&&mia.nombre!==me.nombre){me.nombre=mia.nombre;LS("ccm-nombre",mia.nombre)}}
   if(!D.socios.some(s=>s.device===me.device)){const igual=D.socios.find(s=>!String(s.device).startsWith("pre-")&&s.nombre.trim().toLowerCase()===me.nombre.trim().toLowerCase());
     if(igual){const r=await preguntaYo(igual.nombre);if(r==="yo"){me.device=igual.device;LS("ccm-device",me.device);me.nombre=igual.nombre;LS("ccm-nombre",me.nombre);toast("Hola de nuevo, "+igual.nombre);route();return}if(r){me.nombre=r;LS("ccm-nombre",r)}}}
@@ -1236,7 +1244,7 @@ async function entrar(club){
   route();
 }
 $("gNom").value=me.nombre;
-$("gForm").onsubmit=async e=>{e.preventDefault();me.nombre=$("gNom").value.trim();LS("ccm-nombre",me.nombre);$("gBtn").disabled=true;$("gErr").textContent="";try{await entrar($("gCod").value.trim().toLowerCase())}catch(err){$("gErr").textContent=err.message}$("gBtn").disabled=false};
+$("gForm").onsubmit=async e=>{e.preventDefault();me.nombre=$("gNom").value.trim();TELG=$("gTel").value;if(!(await hashTel(TELG))){$("gErr").textContent="Pon tu móvil (9 números).";return}LS("ccm-nombre",me.nombre);$("gBtn").disabled=true;$("gErr").textContent="";try{await entrar($("gCod").value.trim().toLowerCase())}catch(err){$("gErr").textContent=err.message}$("gBtn").disabled=false};
 {const p=plataforma();if(p.ios&&!p.instalada){const g=$("gIos");g.hidden=false;g.innerHTML=p.safari?`<b>Para recibir avisos en iPhone</b>, instálala: botón Compartir › «Añadir a pantalla de inicio», y ábrela desde el icono.`:`<b>Para instalarla en iPhone</b>, ábrela en Safari (menú › Abrir en Safari) y luego Compartir › «Añadir a pantalla de inicio».`}}
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 setInterval(()=>{if(!document.hidden&&me.club&&!$("sheet").classList.contains("on"))cargar().then(()=>{if(!document.activeElement||document.activeElement===document.body)route()})},120000);
