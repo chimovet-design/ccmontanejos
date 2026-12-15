@@ -900,7 +900,7 @@ const evViaje=v=>v&&v.evento_id?D.eventos.find(e=>e.id===v.evento_id):null;
 const orgV=v=>v.device===me.device||!!me.junta||!!me.dev;
 const VT=[["viaje","🏡","Viaje"],["plan","🗓","Plan"],["zona","📍","Zona"],["cuentas","💶","Cuentas"],["listas","🧳","Listas"],["fotos","📸","Fotos"]];
 const VTAB={};
-const SITIO={rest:["🍽","Restaurantes"],bar:["☕","Bares"],super:["🛒","Súper"],bici:["🔧","Taller bici"],farm:["💊","Farmacias"],gas:["⛽","Gasolineras"],agua:["🚰","Fuentes"],puerto:["⛰","Puertos"],otro:["📍","Otros"]};
+const SITIO={rest:["🍽","Restaurantes"],bar:["☕","Bares"],super:["🛒","Súper"],bici:["🔧","Taller bici"],farm:["💊","Farmacias"],gas:["⛽","Gasolineras"],agua:["🚰","Fuentes"],puerto:["⛰","Puertos y collados"],otro:["📍","Otros"]};
 const PLAN={ruta:["🚴","Ruta"],almuerzo:["🥐","Almuerzo"],comida:["🍽","Comida"],cena:["🍷","Cena"],visita:["📍","Visita"],viaje:["🚗","Viaje"],otro:["📝","Otro"]};
 const CHECK=["Licencia federativa","DNI","Tarjeta sanitaria","Casco y gafas","Zapatillas y calas","Maillot y culotte de recambio","Chubasquero o cortavientos","Manguitos y perneras","Cámaras, bomba y herramienta","Cargadores (GPS, luces, móvil)","Geles y barritas","Ropa de calle y neceser"];
 const mapsQ=(n,extra)=>"https://www.google.com/maps/search/?api=1&query="+encodeURIComponent([n,extra].filter(Boolean).join(", "));
@@ -921,9 +921,9 @@ const ZONAV={};
 async function sitiosZona(p){const k=p.map(x=>(+x).toFixed(3)).join(",");if(ZONAV[k])return ZONAV[k];
   try{const c=JSON.parse(sessionStorage.getItem("ccm-zona|"+k)||"null");if(c)return ZONAV[k]=c}catch(_){}
   const A=r=>`(around:${r},${p[0]},${p[1]})`;
-  const q=`[out:json][timeout:25];(nwr["amenity"~"^(restaurant|bar|cafe|pub|pharmacy|fuel)$"]${A(8000)};nwr["shop"~"^(bicycle|supermarket|convenience)$"]${A(8000)};nwr["amenity"="drinking_water"]${A(3000)};node["mountain_pass"="yes"]["name"]${A(25000)};);out center tags 700;`;
-  for(const u of ["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"]){
-    try{const r=await fetch(u,{method:"POST",headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"data="+encodeURIComponent(q)});if(!r.ok)continue;const j=await r.json();
+  const q=`[out:json][timeout:20];(nwr["amenity"~"^(restaurant|bar|cafe|pub|pharmacy|fuel)$"]${A(8000)};nwr["shop"~"^(bicycle|supermarket|convenience)$"]${A(8000)};nwr["amenity"="drinking_water"]${A(3000)};node["mountain_pass"="yes"]["name"]${A(25000)};);out center tags 700;`;
+  for(const u of ["https://overpass.private.coffee/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"]){
+    try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);const r=await fetch(u,{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"data="+encodeURIComponent(q)});clearTimeout(to);if(!r.ok)continue;const j=await r.json();
       const out=(j.elements||[]).map(e=>{const t=e.tags||{},la=e.lat??e.center?.lat,lo=e.lon??e.center?.lon,ti=tipoOSM(t);if(!ti||la==null)return null;
         const n=t.name||(ti==="agua"?"Fuente":"");if(!n)return null;
         return {id:e.type[0]+e.id,ti,n,la,lo,tel:t.phone||t["contact:phone"]||"",h:t.opening_hours||"",pueblo:t["addr:city"]||"",alt:t.ele||"",d:dist(p,[la,lo])}}).filter(Boolean).sort((a,b)=>a.d-b.d);
