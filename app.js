@@ -513,20 +513,21 @@ window.addEventListener("hashchange",route);
 /* ---------- vistas: salidas ---------- */
 let filtroMod="Todas";
 function badge(mod,size=46){const m=MOD[mod]||MOD.Carretera;return `<div class="badge" style="width:${size}px;height:${size}px"><img src="${m.logo}" alt="${esc(mod)}"></div>`}
-function vSalidas(){
+let SALTOK=0;
+function vSalidas(){const tok=++SALTOK,vivo=()=>tok===SALTOK;
   const pr=proximas().filter(s=>filtroMod==="Todas"||s.modalidad===filtroMod);
   const next=pr.find(s=>s.estado!=="cancelada");
   let h="";
   h+=`<div class="saludo" id="saludo"><div class="sg"><div class="st">${saludoTxt()}, ${esc((me.nombre||"").split(" ")[0]||"ciclista")}</div><div class="sd">${esc((d=>d[0].toUpperCase()+d.slice(1))(new Date().toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"})))}</div><div class="sd" id="sDonde"></div></div><div class="sw" id="swx"><span class="muted">…</span></div></div>`;
-  const pintaSal=(w,etq)=>{const e=$("swx"),c=$("saludo");if(!e)return;if(!w){e.innerHTML="";return}const ic=WCODE(w.c),noche=w.dia===false;
+  const pintaSal=(w,etq)=>{const e=$("swx"),c=$("saludo");if(!e||!vivo())return;c.querySelectorAll(".se,.sb,.sm").forEach(x=>x.remove());if(!w){e.innerHTML="";return}const ic=WCODE(w.c),noche=w.dia===false;
     c.classList.toggle("noche",noche);e.innerHTML=`<div class="si">${noche&&w.c<2?"🌙":ic[0]}</div><div><div class="stt">${w.t}°</div><div class="sdd">${esc(ic[1])}</div></div>`;
     c.insertAdjacentHTML("beforeend",`<div class="se">${etq}</div><div class="sb"><span>🌡 sensación ${w.st}°</span><span>💨 ${w.v} km/h${w.r>=40?` · rachas ${w.r}`:""}</span><span>💧 ${w.p}% lluvia</span></div><div class="sm">${esc(w.frase)}</div>`)};
-  if(next)meteo(next).then(R=>{const e=$("swx");if(!e)return;
+  if(next)meteo(next).then(R=>{const e=$("swx");if(!e||!vivo())return;
       if(!R){e.innerHTML="";return}
-      if(R.fuera){e.innerHTML="";$("saludo").insertAdjacentHTML("beforeend",`<div class="se">🗓 Próxima salida: ${esc(fDia(next.fecha))} · ${esc(next.hora||"")}</div><div class="sm">La previsión del tiempo aparece unos 15 días antes.</div>`);return}
+      if(R.fuera){e.innerHTML="";$("saludo").querySelectorAll(".se,.sb,.sm").forEach(x=>x.remove());$("saludo").insertAdjacentHTML("beforeend",`<div class="se">🗓 Próxima salida: ${esc(fDia(next.fecha))} · ${esc(next.hora||"")}</div><div class="sm">La previsión del tiempo aparece unos 15 días antes.</div>`);return}
       const a=R.avisos[0];$("saludo").classList.add(R.nivel>=3?"peligro":R.nivel===2?"cuidado":"ok");
       pintaSal({t:R.tmin===R.tmax?R.tmax:R.tmin+"–"+R.tmax,st:R.st,c:R.c,v:R.v,r:R.r,p:R.p,dia:true,frase:a?a.ic+" "+a.t+(R.avisos.length>1?" · y "+(R.avisos.length-1)+" aviso"+(R.avisos.length>2?"s":"")+" más":""):"🚴 Buen tiempo previsto para la salida."},`🗓 Tiempo para la próxima salida: <b>${esc(fDia(next.fecha))} · ${esc(next.hora||"08:00")}–${R.fin}</b>`)});
-  dondeEstoy().then(d=>{const e=$("sDonde");if(e)e.textContent="📍 "+d.n;
+  dondeEstoy().then(d=>{if(!vivo())return;const e=$("sDonde");if(e)e.textContent="📍 "+d.n;
     if(!next)ahoraMontanejos(d.la,d.lo).then(w=>w&&pintaSal({...w,frase:fraseTiempo(w)},"🕒 El tiempo ahora · no hay salidas programadas"))});
   h+=htmlReto();
   h+=htmlAvisoEspacio();
