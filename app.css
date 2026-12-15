@@ -282,3 +282,5 @@ html.grande #view,html.grande header,html.grande .pane{zoom:1.18}
 .vacomp{margin-top:10px;padding-top:8px;border-top:1px dashed var(--line)}.ppl span.acomp{background:#f1e8ff;color:#4a2a7a}.ppl span small{opacity:.75}.ppl .x{border:0;background:none;color:#a8321c;font-size:16px;line-height:1;padding:0 0 0 4px;cursor:pointer}
 .vplanap{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:6px;font-size:13px;background:#f5f9ef;border-radius:10px;padding:6px 8px}
 .gayuda{font-size:13px;opacity:.85;margin:4px 0 0;text-align:center}
+.vrol summary{display:flex;justify-content:space-between;align-items:center;gap:8px}.vrolv{font-size:13px;color:var(--g);font-weight:700}.vrol[open] .vrolv{opacity:.5}
+.vrolb{margin-top:8px}.vrolt{font-weight:700;margin:8px 0 4px}.vrol ul{list-style:none;margin:0;padding:0}.vrol li{display:flex;gap:8px;padding:5px 0;border-top:1px solid var(--line);line-height:1.35}.vrol li:first-child{border-top:0}.vrol li>span:first-child{flex:none;width:22px;text-align:center}.vrol ul.sec{opacity:.8;font-size:13px}
