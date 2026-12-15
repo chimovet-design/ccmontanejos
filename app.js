@@ -341,7 +341,7 @@ function htmlGal(fs){return `<div class="gal">${fs.map(f=>{const m=metaFoto(f);r
 const ordenFotos=fs=>fs.slice().sort((a,b)=>(metaFoto(b).d||b.creado||"").localeCompare(metaFoto(a).d||a.creado||"")||String(b.creado).localeCompare(String(a.creado)));
 function verFoto(id){const f=D.fotos.find(x=>String(x.id)===String(id));if(!f)return;const m=metaFoto(f);
   $("lbImg").src=urlLimpia(f.url);$("lbCap").innerHTML=`${m.t?`<b>${esc(m.t)}</b>`:""}${m.d?`<span>${esc(fFoto(m.d))}</span>`:""}<span class="muted2">${esc(f.autor||"")}</span>${puedo(f)?`<button id="lbEd">✏️ ${m.t?"Cambiar título":"Poner título"}</button><button id="lbDel">🗑 Borrar</button>`:""}`;$("lb").classList.add("on");
-  if($("lbDel"))$("lbDel").onclick=async ev=>{ev.stopPropagation();if(!confirm("¿Borrar esta foto?"))return;try{await del("fotos",f.id);$("lb").classList.remove("on");await recargar("fotos");fotoFuera()}catch(err){toast(err.message)}};
+  if($("lbDel"))$("lbDel").onclick=async ev=>{ev.stopPropagation();if(!confirm("¿Borrar esta foto?"))return;try{try{await borrarFotos([f.id])}catch(_){await del("fotos",f.id)}$("lb").classList.remove("on");await recargar("fotos");fotoFuera()}catch(err){toast(err.message)}};
   if($("lbEd"))$("lbEd").onclick=async ev=>{ev.stopPropagation();const t=window.prompt("Título de la foto",m.t);if(t===null)return;
     try{try{await upd("fotos",f.id,{titulo:t.trim()||null})}catch(err){if(!/column|schema|titulo/i.test(err.message))throw err;const q=new URLSearchParams();if(t.trim())q.set("t",t.trim());if(m.d)q.set("f",m.d);await upd("fotos",f.id,{url:urlLimpia(f.url)+(q.toString()?"#"+q.toString():"")})}
       await recargar("fotos");verFoto(f.id);toast("Título guardado")}catch(err){toast(err.message)}}}
@@ -529,6 +529,7 @@ function vSalidas(){
   dondeEstoy().then(d=>{const e=$("sDonde");if(e)e.textContent="📍 "+d.n;
     if(!next)ahoraMontanejos(d.la,d.lo).then(w=>w&&pintaSal({...w,frase:fraseTiempo(w)},"🕒 El tiempo ahora · no hay salidas programadas"))});
   h+=htmlReto();
+  h+=htmlAvisoEspacio();
   h+=htmlViajeInicio();
   {const sh=salidaHoyMia();if(sh)h+=`<a class="enrutab" href="#salida-${esc(sh.id)}">🚴 Hoy sales: <b>${esc(sh.titulo)}</b> · ¿pinchazo o te quedas atrás? Avisa al grupo ›</a>`}
   {const pv=pendValorar();if(pv)h+=`<a class="vbanner" href="#salida-${esc(pv.id)}">⭐ <b>¿Qué tal fue «${esc(pv.titulo)}»?</b> · valora la ruta ›</a>`}
@@ -1254,6 +1255,48 @@ function htmlViajeInicio(){const hoy=hoyISO(),vs=(D.viajes||[]).filter(v=>v.fech
   const grande=v=>!vis[v.id]||v.id in NOV,grandes=lista.filter(grande),chicos=lista.filter(v=>!grande(v));
   return grandes.map(it).join("")+(chicos.length?`<div class="vichips">${chicos.map(peq).join("")}</div>`:"")}
 
+/* ---------- espacio del club: fotos, aviso de límite, descargar y borrar ---------- */
+const mb=b=>(b/1048576).toLocaleString("es-ES",{maximumFractionDigits:b<10485760?1:0})+" MB";
+const MESL=["enero","febrero","marzo","abril","mayo","junio","julio","agosto","septiembre","octubre","noviembre","diciembre"];
+const mesTxt=m=>MESL[+m.slice(5,7)-1]+" "+m.slice(0,4);
+const mesFoto=f=>(metaFoto(f).d||(f.creado?isoOf(new Date(f.creado)):"")||"").slice(0,7);
+const espacioApi=fn=>fetch(CFG.url+"/rest/v1/rpc/"+fn[0],{method:"POST",headers:H({"x-dev":me.dev||""}),body:JSON.stringify(fn[1]||{})}).then(async r=>{if(!r.ok){let t="";try{t=(await r.json()).message}catch(_){}throw new Error(t||"Error "+r.status)}const x=await r.text();return x?JSON.parse(x):null});
+async function borrarFotos(ids,sueltos){const r=await fetch(CFG.url+"/functions/v1/avisar",{method:"POST",headers:H({"x-dev":me.dev||""}),body:JSON.stringify(sueltos?{tipo:"fotos_borrar",sueltos:true,club:me.club}:{tipo:"fotos_borrar",ids:ids.map(String),club:me.club})});const j=await r.json().catch(()=>({}));if(!r.ok||!j.ok)throw new Error(j.error==="permiso"?"No tienes permiso para borrar esas fotos.":"No se han podido borrar.");return j}
+let JSZIPP=null;const jszip=()=>JSZIPP||(JSZIPP=new Promise((ok,ko)=>{if(window.JSZip)return ok(window.JSZip);const s=document.createElement("script");s.src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js";s.onload=()=>ok(window.JSZip);s.onerror=()=>{JSZIPP=null;ko(new Error("No se pudo preparar el ZIP"))};document.head.appendChild(s)}));
+async function zipFotos(fs,nombre,btn){const Z=await jszip(),z=new Z(),usados={};let n=0;
+  for(const f of fs){const m=metaFoto(f),base=[(m.d||String(f.creado||"").slice(0,10)),m.t,f.autor?"("+f.autor+")":""].filter(Boolean).join(" ").replace(/[^\wáéíóúñüÁÉÍÓÚÑÜ() .-]/g,"").slice(0,80)||"foto";let nm=base+".jpg",k=2;while(usados[nm])nm=base+" "+(k++)+".jpg";usados[nm]=1;
+    try{const b=await fetch(urlLimpia(f.url)).then(r=>{if(!r.ok)throw 0;return r.blob()});z.file(nm,b);n++}catch(_){}
+    if(btn)btn.textContent="Preparando "+n+" de "+fs.length+"…"}
+  const blob=await z.generateAsync({type:"blob"}),file=new File([blob],nombre+".zip",{type:"application/zip"});
+  try{if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file],title:nombre});return n}}catch(e){if(e.name==="AbortError")return n}
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=file.name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),60000);return n}
+async function pintaEspacio(el){if(!el)return;el.innerHTML=`<div class="card"><h3>💾 Espacio del club</h3><div class="muted">Calculando…</div></div>`;
+  let e;try{e=await espacioApi(["espacio_club"])}catch(err){if(!el.isConnected)return;el.innerHTML=`<div class="card"><h3>💾 Espacio del club</h3><div class="muted">${esc(err.message)}</div></div>`;return}
+  LS("ccm-esp",JSON.stringify({t:Date.now(),b:(e.buckets||[]).reduce((n,x)=>n+(+x.bytes||0),0),lim:+e.limite_mb||800}));
+  if(!el.isConnected)return;
+  const arch=(e.buckets||[]).reduce((n,x)=>n+(+x.bytes||0),0),lim=(+e.limite_mb||800)*1048576,fot=(e.buckets||[]).find(x=>x.b==="fotos"),barra=(v,t,c)=>`<div class="esbar"><i style="width:${Math.min(100,v/t*100)}%;background:${c}"></i></div>`;
+  const porMes={};D.fotos.forEach(f=>{const k=mesFoto(f);if(k)(porMes[k]=porMes[k]||[]).push(f)});
+  const tam={};(e.meses||[]).forEach(x=>tam[x.mes]=x);
+  const meses=Object.keys(porMes).sort().reverse();
+  el.innerHTML=`<div class="card"><h3>💾 Espacio del club</h3>
+  <div class="esfila"><span>📷 Fotos, GPX y documentos</span><b>${mb(arch)} de 1.000 MB</b></div>${barra(arch,1048576000,arch>lim?"#c62828":"var(--g)")}
+  <div class="esfila"><span>🗂 Datos (salidas, socios, viajes…)</span><b>${mb(+e.db||0)} de 500 MB</b></div>${barra(+e.db||0,524288000,"#1e6fd9")}
+  <div class="muted" style="margin-top:6px">${(e.buckets||[]).map(x=>`${x.b}: ${x.n} archivo${x.n==1?"":"s"} · ${mb(+x.bytes||0)}`).join(" · ")}</div>
+  ${arch>lim?`<div class="aviso" style="margin-top:8px">⚠️ Habéis pasado el límite de aviso (${mb(lim)}). Descarga las fotos antiguas y bórralas para liberar espacio.</div>`:""}
+  <form class="row" id="esL" style="gap:8px;margin-top:10px;align-items:center"><span class="grow">Avisarme cuando pasen de</span><input id="esN" type="number" min="50" max="1000" step="50" value="${Math.round(lim/1048576)}" style="width:90px"><span>MB</span><button class="btn sm">Guardar</button></form>
+  ${e.sueltos&&+e.sueltos.n?`<div class="esfila" style="margin-top:10px"><span>🧹 ${e.sueltos.n} archivo${e.sueltos.n==1?"":"s"} de fotos ya borradas · ${mb(+e.sueltos.bytes||0)}</span><button class="btn sm" id="esS">Limpiar</button></div>`:""}</div>
+  <div class="card"><h3>📷 Fotos por mes</h3><div class="muted" style="margin:4px 0 8px">Descarga un mes en un ZIP para pasárselo a los socios (WhatsApp, Drive…). Después puedes borrarlo de la app para liberar espacio.</div>
+  ${meses.map(m=>`<div class="esmes"><span class="grow"><b>${esc(mesTxt(m))}</b><div class="muted">${porMes[m].length} foto${porMes[m].length===1?"":"s"}${tam[m]?" · "+mb(+tam[m].bytes||0):""}</div></span><button class="btn sm" data-eszip="${m}">⬇️ Descargar</button><button class="btn sm r" data-esdel="${m}">🗑 Borrar</button></div>`).join("")||`<div class="muted">Todavía no hay fotos.</div>`}</div>`;
+  el.querySelector("#esL").onsubmit=async ev=>{ev.preventDefault();try{await espacioApi(["guardar_limite_fotos",{mb:+el.querySelector("#esN").value||800}]);toast("Límite guardado");pintaEspacio(el)}catch(err){toast(err.message)}};
+  if(el.querySelector("#esS"))el.querySelector("#esS").onclick=async()=>{if(!confirm("Quitar los archivos de fotos que ya se borraron de la app. No afecta a ninguna foto que se vea. ¿Seguimos?"))return;try{const j=await borrarFotos([],true);toast("Limpiados "+j.archivos+" archivos");pintaEspacio(el)}catch(err){toast(err.message)}};
+  el.querySelectorAll("[data-eszip]").forEach(b=>b.onclick=async()=>{const m=b.dataset.eszip,t=b.textContent;b.disabled=true;try{const n=await zipFotos(porMes[m],"Fotos club "+m,b);toast(n+" fotos en el ZIP")}catch(err){toast(err.message)}b.disabled=false;b.textContent=t});
+  el.querySelectorAll("[data-esdel]").forEach(b=>b.onclick=async()=>{const m=b.dataset.esdel,fs=porMes[m];if(!confirm(`¿Borrar las ${fs.length} fotos de ${mesTxt(m)}? Desaparecen de la app y no se pueden recuperar. ¿Las has descargado antes?`))return;
+    b.disabled=true;try{let tot=0;for(let i=0;i<fs.length;i+=400){const j=await borrarFotos(fs.slice(i,i+400).map(f=>f.id));tot+=j.borradas||0}toast(tot+" fotos borradas");await recargar("fotos")}catch(err){toast(err.message);b.disabled=false}})}
+function htmlAvisoEspacio(){if(!me.dev&&!me.junta)return "";let c=null;try{c=JSON.parse(LS("ccm-esp")||"null")}catch(_){}
+  if(!c||Date.now()-c.t>12*36e5)espacioApi(["espacio_club"]).then(e=>{LS("ccm-esp",JSON.stringify({t:Date.now(),b:(e.buckets||[]).reduce((n,x)=>n+(+x.bytes||0),0),lim:+e.limite_mb||800}))}).catch(()=>{});
+  if(!c||c.b<=c.lim*1048576)return "";
+  return `<a class="pbanner" href="${me.dev?"#dev":"#junta"}">💾 <b>Las fotos ocupan ${mb(c.b)}</b> · has puesto el aviso en ${c.lim} MB. Toca para descargar y liberar espacio ›</a>`}
+
 /* ---------- calendario del club ---------- */
 let calSel="";
 function eventosDia(){const m={},add=(f,o)=>{if(!f)return;(m[f]=m[f]||[]).push(o)};
@@ -1403,7 +1446,7 @@ async function vJunta(){if(!me.junta){$("view").innerHTML=`<div class="empty">So
   $("view").innerHTML=`<h2>Panel de la junta</h2><div class="kpis"><div><b>${soc.length}</b><span>socios en la app</span></div><div><b>${nAv}</b><span>con avisos</span></div><div><b>${act}</b><span>activos 30 días</span></div><div><b>${pas.length}</b><span>salidas 90 días</span></div></div>
   ${L.length-nAv?`<div class="card" style="background:#fff4d6"><b>${L.length-nAv} socios no reciben avisos.</b><div class="muted">Mándales el vídeo o la guía y que entren en ⚙ → Instrucciones y prueba.</div></div>`:""}
   <div class="card"><h3 style="margin-bottom:6px">Socios</h3><div class="muted" style="margin-bottom:6px">Primero los que llevan más tiempo sin abrir la app. 🔔 = recibe avisos.</div>${L.map(r=>`<div class="jrow"><span class="grow"><b>${esc(r.x.nombre)}</b><div class="muted">Última vez: ${tx(r.d)} · ${r.n} salida${r.n===1?"":"s"} en 90 días</div></span><span title="${r.av?"Recibe avisos":"Sin avisos"}" style="font-size:20px">${r.av?"🔔":"🔕"}</span></div>`).join("")}</div>
-  <p class="muted">La «última vez» se registra desde el 14 de diciembre de 2026. Los que salen «sin datos» no han abierto la app desde entonces.</p>`}
+  <p class="muted">La «última vez» se registra desde el 14 de diciembre de 2026. Los que salen «sin datos» no han abierto la app desde entonces.</p><div id="espacio"></div>`;pintaEspacio($("espacio"))}
 
 /* ---------- documentos del club (actas, estatutos, normas) ---------- */
 const TIPOSDOC=["Acta","Estatutos","Normas","Seguro de RC","Otro"];let filtroDoc="";
@@ -1488,7 +1531,7 @@ async function vDev(){setTimeout(async()=>{let L=[];try{L=await devApi("dev_con_
     $("dOk").onclick=async()=>{me.dev=$("dC").value.trim();try{await devApi("dev_cumples");LS("ccm-dev",me.dev);$("devTag").hidden=false;toast("Modo desarrollador activado");vDev()}catch(_){me.dev=null;$("dErr").textContent="Código incorrecto."}};return}
   let xs=[];try{xs=(await devApi("dev_cumples"))||[]}catch(e){me.dev=null;LS("ccm-dev",null);vDev();return}
   xs.sort((a,b)=>a.dia.localeCompare(b.dia)||a.nombre.localeCompare(b.nombre));
-  $("view").innerHTML=`<h2>Desarrollador · Cumpleaños</h2>
+  $("view").innerHTML=`<h2>Desarrollador</h2><div id="espacio"></div><h2>Cumpleaños</h2>
   <div class="card f"><h3 id="dTit">Añadir cumpleaños</h3><input id="dNo" maxlength="40" placeholder="Nombre (como entra en la app)"><div class="two"><label>Día<select id="dD"><option value="">—</option>${[...Array(31)].map((_,i)=>`<option value="${i+1}">${i+1}</option>`).join("")}</select></label><label>Mes<select id="dM"><option value="">—</option>${MESES.map((m,i)=>`<option value="${i+1}">${m}</option>`).join("")}</select></label></div><input type="hidden" id="dAn"><button class="btn p" id="dGu">Guardar</button><p class="err" id="dErr"></p>
   <p class="muted" style="margin:0">Nadie del club ve estas fechas. La víspera a las 20:00 llega «Mañana es el cumpleaños de…» a todos menos a él, y el día a las 7:00 «Hoy es el cumpleaños de…», también a todos menos a él. Para que a él no le llegue ninguno, el nombre tiene que coincidir con el que usa en la app.</p></div>
   <div class="card">${xs.length?xs.map(x=>`<div class="row sp cm"><span><b>${esc(x.nombre)}</b> <span class="muted">${fCum(x.dia)}</span></span><span><button class="btn sm" data-ded="${esc(x.nombre)}" data-dia="${esc(x.dia)}">Editar</button> <button class="btn sm r" data-dbo="${esc(x.nombre)}">Borrar</button></span></div>`).join(""):'<p class="muted">Todavía no hay cumpleaños.</p>'}</div>
@@ -1510,6 +1553,7 @@ async function vDev(){setTimeout(async()=>{let L=[];try{L=await devApi("dev_con_
   $("view").querySelectorAll("[data-dbo]").forEach(b=>b.onclick=async()=>{if(!confirmar("¿Borrar el cumpleaños de "+b.dataset.dbo+"?"))return;try{await devApi("dev_borrar_cumple",{p_nombre:b.dataset.dbo});toast("Borrado");await cargarCumplesHoy();vDev()}catch(e){toast(e.message)}});
   $("rtG").onclick=async()=>{const m=$("rtM").value,o=+$("rtO").value;if(!m||!o){toast("Pon el mes y el objetivo");return}
     try{const r=await fetch(CFG.url+"/rest/v1/retos",{method:"POST",headers:H({"x-dev":me.dev||"",Prefer:"resolution=merge-duplicates,return=representation"}),body:JSON.stringify({mes:m,objetivo:o,texto:$("rtT").value.trim()||null})});if(!r.ok)throw new Error((await r.json()).message);toast("Reto guardado");await recargar("retos")}catch(e){toast(e.message)}};
+  pintaEspacio($("espacio"));
   $("dSal").onclick=()=>{me.dev=null;LS("ccm-dev",null);$("devTag").hidden=true;toast("Has salido del modo desarrollador");location.hash="#ajustes"};
 }
 
