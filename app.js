@@ -1624,7 +1624,12 @@ async function entrar(club,silencio){
   route();
 }
 $("gNom").value=me.nombre;
-$("gForm").onsubmit=async e=>{e.preventDefault();me.nombre=$("gNom").value.trim();TELG=$("gTel").value;if(!(await hashTel(TELG))){$("gErr").textContent="Pon tu móvil (9 números).";return}LS("ccm-nombre",me.nombre);$("gBtn").disabled=true;$("gErr").textContent="";try{await entrar($("gCod").value.trim().toLowerCase())}catch(err){$("gErr").textContent=err.message}$("gBtn").disabled=false};
+$("gForm").onsubmit=async e=>{e.preventDefault();me.nombre=$("gNom").value.trim();TELG=$("gTel").value;const h=await hashTel(TELG);if(!h){$("gErr").textContent="Pon tu móvil (9 números).";return}LS("ccm-nombre",me.nombre);$("gBtn").disabled=true;$("gErr").textContent="";
+  try{const cod=$("gCod").value.trim().toLowerCase();
+    if(!cod){let r=null;try{const x=await fetch(CFG.url+"/rest/v1/rpc/entrar_tel",{method:"POST",headers:{apikey:CFG.key,"Content-Type":"application/json"},body:JSON.stringify({h})});r=x.ok?await x.json():null}catch(_){throw new Error("No hay conexión. Prueba en un rato.")}
+      if(!r||!r.club)throw new Error("Ese móvil aún no está vinculado: pon también el código del club.");
+      me.device=r.device;LS("ccm-device",r.device);me.nombre=r.nombre||me.nombre;LS("ccm-nombre",me.nombre);LS("ccm-tel","1");TELG=null;LS("ccm-push",null);await entrar(r.club);toast("Hola, "+me.nombre+" 👋")}
+    else{if(!me.nombre)throw new Error("Pon tu nombre.");await entrar(cod)}}catch(err){$("gErr").textContent=err.message}$("gBtn").disabled=false};
 {const p=plataforma();if(p.ios&&!p.instalada){const g=$("gIos");g.hidden=false;g.innerHTML=p.safari?`<b>Para recibir avisos en iPhone</b>, instálala: botón Compartir › «Añadir a pantalla de inicio», y ábrela desde el icono.`:`<b>Para instalarla en iPhone</b>, ábrela en Safari (menú › Abrir en Safari) y luego Compartir › «Añadir a pantalla de inicio».`}}
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 const quieto=()=>!$("sheet").classList.contains("on")&&!$("lb").classList.contains("on")&&(!document.activeElement||document.activeElement===document.body)&&(location.hash||"").indexOf("#mapa")!==0;
