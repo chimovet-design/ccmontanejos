@@ -146,7 +146,7 @@ const PUNTOS_SAL=["Pl. España","Fuente del León","Xauen","Gasolinera"];
 const normP=v=>{const t=String(v||"").trim();return t==="Pl. España, Montanejos"?"Pl. España":t};
 function selPunto(id,val){const v=normP(val||PUNTOS_SAL[0]),otro=!PUNTOS_SAL.includes(v);return `<label>Punto de salida<select id="${id}S" onchange="document.getElementById('${id}').hidden=this.value!=='__otro';if(this.value==='__otro')document.getElementById('${id}').focus()">${PUNTOS_SAL.map(p=>`<option ${p===v?"selected":""}>${p}</option>`).join("")}<option value="__otro" ${otro?"selected":""}>Otro sitio…</option></select></label><input id="${id}" maxlength="100" placeholder="Escribe el punto de salida" value="${otro?esc(v):""}" ${otro?"":"hidden"}>`}
 const valPunto=id=>{const s=document.getElementById(id+"S").value;return s==="__otro"?(document.getElementById(id).value.trim()||PUNTOS_SAL[0]):s};
-function broma(e,t,x,col){document.querySelector(".desmayo")?.remove();const d=document.createElement("div");d.className="desmayo";d.innerHTML=`<div><span>${e}</span><b style="${col?"color:"+col:""}">${t}</b><small>${x}</small></div>`;document.body.appendChild(d);d.onclick=()=>d.remove();setTimeout(()=>d.classList.add("fuera"),2300);setTimeout(()=>d.remove(),2800)}
+function broma(e,t,x,col,ms=2300){document.querySelector(".desmayo")?.remove();const d=document.createElement("div");d.className="desmayo";d.innerHTML=`<div><span>${e}</span><b style="${col?"color:"+col:""}">${t}</b><small>${x}</small></div>`;document.body.appendChild(d);d.onclick=()=>d.remove();setTimeout(()=>d.classList.add("fuera"),ms);setTimeout(()=>d.remove(),ms+500)}
 const unaVez=(k,f)=>f();
 const rajao=()=>unaVez("rajao",()=>broma("🐔","¡Rajao!","Ya te veremos en el almuerzo…","#c62828"));
 const madrugador=()=>unaVez("madru",()=>broma("🐓","¡Madrugador!","¿Has dormido algo?","#e08a00"));
@@ -167,7 +167,7 @@ const benidorm=()=>broma("🌞","Esto es Montanejos, no Benidorm","En agosto des
 const FIMG=`<img src="fornas.jpg" alt="" style="height:170px;width:auto;border-radius:50%/42%;border:5px solid #c9a227;box-shadow:0 4px 14px rgba(0,0,0,.25)">`;
 const fornas=()=>broma(FIMG,"¡El Fornás te está mirando!","¿Un fin de semana y no vienes? 👀","#5d4037");
 const noAprueba=()=>broma(FIMG,"El Fornás no lo aprueba","Borrar una salida con gente apuntada… 😒","#5d4037");
-const guela=()=>broma(FIMG,"Ieeeeee a mí no me deiseu de nou en la güela ehhhh!!!!","","#5d4037");
+const guela=()=>broma(FIMG,"Ieeeeee a mí no me deiseu de nou en la güela ehhhh!!!!","","#5d4037",5000);
 const fotoFuera=()=>broma(FIMG,"¡Esa foto no la ve el Fornás!","Borrada para siempre 🙈","#5d4037");
 const en1920=()=>broma(FIMG,"El Fornás ya estaba allí en 1920","Y sin cambio de marchas 🎩","#5d4037");
 const tocho=()=>broma(FIMG,"¡Ni el Fornás se acuerda de tanto!","Menudo testamento has escrito 📜","#5d4037");
