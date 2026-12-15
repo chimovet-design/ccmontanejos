@@ -20,6 +20,8 @@ const toast=t=>{const e=$("toast");e.textContent=t;e.classList.add("on");clearTi
 /* ---------- sesión ---------- */
 let TELG=null;
 let me={device:LS("ccm-device"),nombre:LS("ccm-nombre"),club:LS("ccm-club"),junta:LS("ccm-junta"),dev:LS("ccm-dev")};
+if(me.club&&me.club!==me.club.trim().toLowerCase()){me.club=me.club.trim().toLowerCase();LS("ccm-club",me.club)}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist().catch(()=>{})}catch(_){}
 if(!me.device){me.device="d"+Date.now().toString(36)+Math.random().toString(36).slice(2,8);LS("ccm-device",me.device)}
 const H=(extra)=>Object.assign({apikey:CFG.key,"Content-Type":"application/json","x-club":me.club,"x-device":me.device},me.junta?{"x-junta":me.junta}:{},extra||{});
 async function api(path,opt={}){
@@ -1610,7 +1612,7 @@ async function vincularTel(h){if(!h)return false;let r=null;try{r=await api("rpc
 async function entrar(club,silencio){
   if(!CFG.url)throw new Error("La app aún no está configurada.");
   const ok=(async()=>{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);let r;try{r=await fetch(CFG.url+"/rest/v1/rpc/es_socio",{method:"POST",signal:ac.signal,headers:{apikey:CFG.key,"Content-Type":"application/json","x-club":club},body:"{}"})}catch(_){throw new Error("No hay conexión. Prueba en un rato.")}finally{clearTimeout(to)}
-    if(!r.ok)throw new Error("No hay conexión. Prueba en un rato.");if(await r.json()!==true){if(silencio){LS("ccm-club",null);LS("ccm-copia",null);location.reload()}throw new Error("Ese no es el código del club.")}})();
+    if(!r.ok)throw new Error("No hay conexión. Prueba en un rato.");const ok=await r.json().catch(()=>null);if(ok===false){if(silencio){LS("ccm-club",null);LS("ccm-copia",null);$("gate").classList.remove("off");$("gErr").textContent="El código del club ha cambiado: pídeselo a la junta."}throw new Error("Ese no es el código del club.")}if(ok!==true)throw new Error("No hay conexión. Prueba en un rato.")})();
   if(silencio){await Promise.all([ok,cargar().then(c=>{if(c)route()})]);}
   else{await ok;me.club=club;LS("ccm-club",club);$("gate").classList.add("off");
   $("view").innerHTML=`<div class="empty">Cargando…</div>`;await cargar();}
