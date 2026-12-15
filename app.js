@@ -1172,21 +1172,31 @@ document.addEventListener("click",e=>{if(e.target.closest("[data-nuevoviaje]"))f
 
 
 /* aviso de viaje en la pantalla de inicio */
-const claveVisto=v=>v.fecha_ini<=hoyISO()?v.id+"@"+hoyISO():v.id;
-function vistosViaje(){try{return JSON.parse(LS("ccm-vvisto")||"[]")}catch(_){return []}}
-function marcaViajeVisto(v){const s=vistosViaje(),k=claveVisto(v);if(!s.includes(k)){s.push(k);LS("ccm-vvisto",JSON.stringify(s.slice(-60)))}}
+const hashTxt=s=>{let h=5381;for(let i=0;i<s.length;i++)h=(h*33^s.charCodeAt(i))>>>0;return h.toString(36)};
+const delViaje=(t,v)=>(D[t]||[]).filter(x=>x.viaje_id===v.id);
+function fotoViaje(v){const P={plan:delViaje("viaje_plan",v),sit:delViaje("viaje_sitios",v),gas:delViaje("viaje_gastos",v),ap:delViaje("viaje_apuntados",v),vot:D.votaciones.filter(x=>x.viaje_id===v.id),cos:delViaje("viaje_cosas",v),fot:D.fotos.filter(x=>x.viaje_id===v.id)};
+  const {lat,lon,...ficha}=v;
+  return {h:hashTxt(JSON.stringify([ficha,P,delViaje("viaje_habitaciones",v),delViaje("viaje_pagos",v)])),d:hoyISO(),ids:Object.fromEntries(Object.entries(P).map(([k,xs])=>[k,xs.map(x=>String(x.id||x.device))]))}}
+function vistosViaje(){try{return JSON.parse(LS("ccm-vfoto")||"{}")}catch(_){return {}}}
+function marcaViajeVisto(v){const s=vistosViaje();s[v.id]=fotoViaje(v);const ks=Object.keys(s);if(ks.length>30)delete s[ks[0]];LS("ccm-vfoto",JSON.stringify(s))}
+function novedadesViaje(v){const s=vistosViaje()[v.id];if(!s)return null;const f=fotoViaje(v);if(f.h===s.h)return "";
+  const n=k=>f.ids[k].filter(x=>!(s.ids[k]||[]).includes(x)).length,p=[];
+  const add=(k,uno,var_)=>{const x=n(k);if(x)p.push(x===1?uno:x+" "+var_)};
+  add("ap","1 apuntado nuevo","apuntados nuevos");add("plan","1 cosa nueva en el plan","cosas nuevas en el plan");add("sit","1 sitio elegido","sitios elegidos");add("gas","1 gasto nuevo","gastos nuevos");add("vot","1 votación nueva","votaciones nuevas");add("cos","1 cosa más que llevar","cosas más que llevar");add("fot","1 foto nueva","fotos nuevas");
+  return p.length?p.slice(0,3).join(" · "):"Hay cambios en el viaje"}
 function htmlViajeInicio(){const hoy=hoyISO(),vs=(D.viajes||[]).filter(v=>v.fecha_fin>=hoy).sort((a,b)=>a.fecha_ini.localeCompare(b.fecha_ini));if(!vs.length)return "";
   const en=vs.filter(v=>v.fecha_ini<=hoy),prox=vs.find(v=>v.fecha_ini>hoy&&difDias(hoy,v.fecha_ini)<=60);
+  const vis=vistosViaje(),lista=en.concat(prox?[prox]:[]),NOV={};
+  lista.forEach(v=>{const s=vis[v.id];if(!s)return;const nv=novedadesViaje(v);if(nv)NOV[v.id]=nv;else if(v.fecha_ini<=hoy&&s.d!==hoy)NOV[v.id]=""});
   const it=v=>{const ap=pasoV(v),yo=ap.some(a=>a.device===me.device),ev=evViaje(v),cur=v.fecha_ini<=hoy;
     let sub;
     if(cur){const ps=D.viaje_plan.filter(p=>p.viaje_id===v.id&&p.fecha===hoy).sort((a,b)=>String(a.hora||"99").localeCompare(String(b.hora||"99")));const ahora=new Date().toTimeString().slice(0,5),sig=ps.find(p=>!p.hora||p.hora.slice(0,5)>=ahora);
       sub=ev&&ev.fecha===hoy?`🏁 Hoy es la ${esc(ev.nombre)}`:sig?`Ahora: ${sig.hora?esc(sig.hora.slice(0,5))+" · ":""}${esc(sig.titulo)}`:v.fecha_fin===hoy?"Último día · ¡buen viaje de vuelta!":"Mira el plan de hoy"}
     else{const n=difDias(hoy,v.fecha_ini),plazo=v.fecha_limite&&v.fecha_limite>=hoy;
       sub=`${esc(fCorta(v.fecha_ini))}${v.destino?" · "+esc(v.destino):""} · ${n===1?"mañana":"faltan "+n+" días"} · ${ap.length} apuntado${ap.length===1?"":"s"}`+(yo?" · <b>vas ✓</b>":plazo?` · <b>apúntate hasta el ${esc(fCorta(v.fecha_limite))}</b>`:"")}
-    return `<a class="vibanner${cur?" cur":""}" href="#viaje-${esc(v.id)}"><span class="vbi">🏡</span><span class="grow"><small>${cur?"Viaje en curso":"Próximo viaje del club"}</small><b>${esc(v.nombre)}</b>${ev&&!cur?`<span class="vbe">🏁 ${esc(ev.nombre)}</span>`:""}<span class="vbs">${sub}</span></span><span>›</span></a>`};
-  const vis=vistosViaje(),lista=en.concat(prox?[prox]:[]);
+    return `<a class="vibanner${cur?" cur":""}" href="#viaje-${esc(v.id)}"><span class="vbi">🏡</span><span class="grow"><small>${NOV[v.id]?"🔔 Novedades en el viaje":cur?"Viaje en curso":"Próximo viaje del club"}</small><b>${esc(v.nombre)}</b>${ev&&!cur?`<span class="vbe">🏁 ${esc(ev.nombre)}</span>`:""}<span class="vbs">${sub}</span>${NOV[v.id]?`<span class="vbn">${esc(NOV[v.id])}</span>`:""}</span><span>›</span></a>`};
   const peq=v=>`<a class="vichip${v.fecha_ini<=hoy?" cur":""}" href="#viaje-${esc(v.id)}">🏡 <b>${esc(v.nombre)}</b> · ${v.fecha_ini<=hoy?"en curso":difDias(hoy,v.fecha_ini)===1?"mañana":"en "+difDias(hoy,v.fecha_ini)+" días"} ›</a>`;
-  const grandes=lista.filter(v=>!vis.includes(claveVisto(v))),chicos=lista.filter(v=>vis.includes(claveVisto(v)));
+  const grande=v=>!vis[v.id]||v.id in NOV,grandes=lista.filter(grande),chicos=lista.filter(v=>!grande(v));
   return grandes.map(it).join("")+(chicos.length?`<div class="vichips">${chicos.map(peq).join("")}</div>`:"")}
 
 /* ---------- calendario del club ---------- */
