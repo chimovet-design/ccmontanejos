@@ -30,6 +30,9 @@ jobs:
             curl -s -X POST "https://surqzsiqsvbytzjdhhsb.supabase.co/functions/v1/avisar" \
               -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
               -d '{"tipo":"plazos"}'
+            curl -s -X POST "https://surqzsiqsvbytzjdhhsb.supabase.co/functions/v1/avisar" \
+              -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
+              -d '{"tipo":"viajeplazo"}'
           fi
   avisos:
     if: github.event.schedule == '13 17 * * *' || github.event_name == 'workflow_dispatch'

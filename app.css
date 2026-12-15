@@ -262,3 +262,7 @@ html.grande #view,html.grande header,html.grande .pane{zoom:1.18}
 .caida{position:fixed;inset:0;z-index:100000;background:rgba(180,0,0,.92);display:flex;align-items:center;justify-content:center;padding:20px}.caida>div{background:#fff;border-radius:22px;padding:24px;max-width:360px;width:100%;text-align:center}.caida b{font-size:30px;display:block;color:#b71c1c}.caida p{font-size:16px}
 .mat{display:flex;gap:12px}.mat img{width:86px;height:86px;object-fit:cover;border-radius:12px;flex:none;cursor:pointer}.mat.cerr{opacity:.55}
 .sosg{width:100%;min-height:60px;font-size:20px;font-weight:800;background:#c62828;color:#fff;border:0}
+.vnoche{display:grid;grid-template-columns:auto 1fr;gap:4px 10px;align-items:center;padding:8px 0;border-bottom:1px solid var(--line)}.vnoche .ppl{grid-column:1/-1}.ppl span.yo{background:var(--g);color:#fff}
+.vmio{margin-top:12px;padding:12px;border-radius:12px;background:#f5f9ef}.vchk{display:flex;flex-wrap:wrap;gap:6px;margin:8px 0}.vchk .chip{display:inline-flex;align-items:center;gap:4px;height:36px}.vchk .chip input{display:none}
+.vsaldo{font-size:20px;font-weight:700;padding:10px 12px;border-radius:12px;background:#f2f2f2;margin-top:8px}.vsaldo.pos{background:#e3f3d6;color:#2b6a12}.vsaldo.neg{background:#fde8e4;color:#a8321c}
+.kpis.vk{margin:8px 0;grid-template-columns:repeat(3,1fr)}.kpis.vk div{background:#f5f9ef;padding:8px 4px}.kpis.vk b{font-size:18px}.kpis.vk span{font-size:11px}.plazo.pas{opacity:.6}
