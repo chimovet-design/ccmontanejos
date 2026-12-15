@@ -527,6 +527,7 @@ function vSalidas(){
   dondeEstoy().then(d=>{const e=$("sDonde");if(e)e.textContent="📍 "+d.n;
     if(!next)ahoraMontanejos(d.la,d.lo).then(w=>w&&pintaSal({...w,frase:fraseTiempo(w)},"🕒 El tiempo ahora · no hay salidas programadas"))});
   h+=htmlReto();
+  h+=htmlViajeInicio();
   {const sh=salidaHoyMia();if(sh)h+=`<a class="enrutab" href="#salida-${esc(sh.id)}">🚴 Hoy sales: <b>${esc(sh.titulo)}</b> · ¿pinchazo o te quedas atrás? Avisa al grupo ›</a>`}
   {const pv=pendValorar();if(pv)h+=`<a class="vbanner" href="#salida-${esc(pv.id)}">⭐ <b>¿Qué tal fue «${esc(pv.titulo)}»?</b> · valora la ruta ›</a>`}
   if(!pushOk())h+=`<a class="pbanner" href="#avisosapp">🔕 <b>No te llegan los avisos del club</b> · toca para activarlos en este móvil ›</a>`;
@@ -1169,6 +1170,18 @@ function tabFotos(v,c,mia,org){const fs=D.fotos.filter(f=>f.viaje_id===v.id),ps=
   btnV("[data-vcronwa]",()=>compartir(txt))}
 document.addEventListener("click",e=>{if(e.target.closest("[data-nuevoviaje]"))formViaje();const b=e.target.closest("[data-viajeev]");if(b){const ev=D.eventos.find(x=>x.id===b.dataset.viajeev);if(ev)formViaje(null,{evento:ev})}});
 
+
+/* aviso de viaje en la pantalla de inicio */
+function htmlViajeInicio(){const hoy=hoyISO(),vs=(D.viajes||[]).filter(v=>v.fecha_fin>=hoy).sort((a,b)=>a.fecha_ini.localeCompare(b.fecha_ini));if(!vs.length)return "";
+  const en=vs.filter(v=>v.fecha_ini<=hoy),prox=vs.find(v=>v.fecha_ini>hoy&&difDias(hoy,v.fecha_ini)<=60);
+  const it=v=>{const ap=pasoV(v),yo=ap.some(a=>a.device===me.device),ev=evViaje(v),cur=v.fecha_ini<=hoy;
+    let sub;
+    if(cur){const ps=D.viaje_plan.filter(p=>p.viaje_id===v.id&&p.fecha===hoy).sort((a,b)=>String(a.hora||"99").localeCompare(String(b.hora||"99")));const ahora=new Date().toTimeString().slice(0,5),sig=ps.find(p=>!p.hora||p.hora.slice(0,5)>=ahora);
+      sub=ev&&ev.fecha===hoy?`🏁 Hoy es la ${esc(ev.nombre)}`:sig?`Ahora: ${sig.hora?esc(sig.hora.slice(0,5))+" · ":""}${esc(sig.titulo)}`:v.fecha_fin===hoy?"Último día · ¡buen viaje de vuelta!":"Mira el plan de hoy"}
+    else{const n=difDias(hoy,v.fecha_ini),plazo=v.fecha_limite&&v.fecha_limite>=hoy;
+      sub=`${esc(fCorta(v.fecha_ini))}${v.destino?" · "+esc(v.destino):""} · ${n===1?"mañana":"faltan "+n+" días"} · ${ap.length} apuntado${ap.length===1?"":"s"}`+(yo?" · <b>vas ✓</b>":plazo?` · <b>apúntate hasta el ${esc(fCorta(v.fecha_limite))}</b>`:"")}
+    return `<a class="vibanner${cur?" cur":""}" href="#viaje-${esc(v.id)}"><span class="vbi">🏡</span><span class="grow"><small>${cur?"Viaje en curso":"Próximo viaje del club"}</small><b>${esc(v.nombre)}</b>${ev&&!cur?`<span class="vbe">🏁 ${esc(ev.nombre)}</span>`:""}<span class="vbs">${sub}</span></span><span>›</span></a>`};
+  return en.map(it).join("")+(prox?it(prox):"")}
 
 /* ---------- calendario del club ---------- */
 let calSel="";
