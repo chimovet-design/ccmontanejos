@@ -874,7 +874,7 @@ function formFija(){$("pane").innerHTML=`<h2>Nueva salida fija</h2><form class="
 function vMarchas(){const ev=D.eventos.slice().sort((a,b)=>a.fecha.localeCompare(b.fecha)).filter(e=>e.fecha>=hoyISO());
   $("view").innerHTML=`<h2>Viajes, marchas y eventos</h2>${htmlViajes()}${ev.map(e=>{const ap=D.evento_apuntados.filter(x=>x.evento_id===e.id),yo=ap.some(x=>x.device===me.device);return `<div class="card"><div class="row sp"><div><b>${esc(e.nombre)}</b><div class="muted">${esc(fDia(e.fecha))} · ${esc(e.lugar||"")} · ${esc(e.modalidad||"")}</div></div>${safeUrl(e.enlace)?`<a href="${esc(e.enlace)}" target="_blank" rel="noopener">Web</a>`:""}</div><div class="ppl" style="margin:8px 0">${ap.map(x=>`<span>${esc(x.autor)}</span>`).join("")||`<span class="n">Nadie del club apuntado</span>`}</div><button class="btn sm ${yo?"p":""}" data-ev="${esc(e.id)}">${yo?"Voy ✓":"Yo voy"}</button>${puedo(e)?` <button class="btn sm r" data-delev="${esc(e.id)}">Borrar</button>`:""}${htmlViajeEvento(e)}</div>`}).join("")||`<div class="empty">No hay marchas apuntadas.</div>`}<button class="btn p" data-act="nuevoevento" style="width:100%">Añadir marcha o evento</button>`;if(ENTRANDO)setTimeout(guela,400)}
 function formEvento(){$("pane").innerHTML=`<h2>Marcha o evento</h2><form class="f" id="fE"><label>Nombre<input id="eN" required maxlength="80"></label><div class="two"><label>Fecha<input type="date" id="eF" required></label><label>Modalidad<select id="eM"><option>Carretera</option><option>Montaña</option><option>e-MTB</option><option>Social</option></select></label></div><label>Lugar<input id="eL" maxlength="60"></label><label>Web de inscripción<input id="eW" type="url"></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p">Guardar</button></div></form>`;$("sheet").classList.add("on");
-  $("fE").onsubmit=async e=>{e.preventDefault();try{await ins("eventos",{nombre:$("eN").value.trim(),fecha:$("eF").value,modalidad:$("eM").value,lugar:$("eL").value.trim()||null,enlace:safeUrl($("eW").value.trim())||null,autor:me.nombre}).then(r=>avisaNuevo("marcha",r));cerrar();recargar("eventos")}catch(err){toast(err.message)}}}
+  $("fE").onsubmit=async e=>{e.preventDefault();const nrm=s=>s.normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase().replace(/[^a-z0-9]/g,"");const ya=D.eventos.find(x=>nrm(x.nombre)===nrm($("eN").value)&&x.fecha===$("eF").value);if(ya){toast("Esa marcha ya está apuntada ese día");return}try{await ins("eventos",{nombre:$("eN").value.trim(),fecha:$("eF").value,modalidad:$("eM").value,lugar:$("eL").value.trim()||null,enlace:safeUrl($("eW").value.trim())||null,autor:me.nombre}).then(r=>avisaNuevo("marcha",r));cerrar();recargar("eventos")}catch(err){toast(err.message)}}}
 
 
 
@@ -1460,6 +1460,7 @@ async function vDev(){setTimeout(async()=>{let L=[];try{L=await devApi("dev_con_
 
 /* ---------- acciones ---------- */
 const cerrar=()=>$("sheet").classList.remove("on");
+document.addEventListener("submit",e=>{const f=e.target;if(!f.closest("#pane"))return;if(f.dataset.env&&Date.now()-f.dataset.env<2000){e.preventDefault();e.stopImmediatePropagation();return}f.dataset.env=Date.now()},true);
 const confirmar=t=>window.confirm?window.confirm(t):true;
 async function setAsis(sid,estado,extra={}){const id=sid+":"+me.device,cur=D.asistencias.find(a=>a.id===id)||{};await ups("asistencias",{id,salida_id:sid,nombre:me.nombre,estado:estado||cur.estado,coche:cur.coche||false,plazas_coche:cur.plazas_coche||null,material:cur.material||null,...extra});await recargar("asistencias")}
 function ics(s){const d=s.fecha.replace(/-/g,""),h=(s.hora||"08:00").replace(":","")+"00",b=bar(s.almuerzo_id);
@@ -1491,7 +1492,7 @@ document.addEventListener("click",async e=>{
   if(t.dataset.fija){const f=D.fijas.find(x=>x.id===t.dataset.fija);await upd("fijas",f.id,{activa:f.activa===false});return recargar("fijas")}
   if(t.dataset.delfija){if(!confirmar("¿Borrar esta salida fija? Las salidas ya creadas se quedan."))return;await del("fijas",t.dataset.delfija);return recargar("fijas")}
   if(t.dataset.ev){const id=t.dataset.ev+":"+me.device;if(D.evento_apuntados.some(x=>x.id===id))await del("evento_apuntados",id);else await ins("evento_apuntados",{id,evento_id:t.dataset.ev,autor:me.nombre});return recargar("evento_apuntados")}
-  if(t.dataset.delev){await del("eventos",t.dataset.delev);return recargar("eventos")}
+  if(t.dataset.delev){const ev=D.eventos.find(x=>x.id===t.dataset.delev),n=D.evento_apuntados.filter(x=>x.evento_id===t.dataset.delev).length;if(!confirmar(`¿Borrar «${ev?.nombre||"esta marcha"}»?${n?" Tiene "+n+" apuntado"+(n>1?"s":"")+".":""}`))return;await del("eventos",t.dataset.delev);return recargar("eventos","viajes")}
   if(t.dataset.alm)return formAlm(t.dataset.alm);
   if(t.dataset.tag)return formTag(t.dataset.tag,sid);
   if(t.dataset.delvot){if(!confirmar("¿Borrar la encuesta?"))return;await del("votaciones",t.dataset.delvot);return recargar("votaciones")}
