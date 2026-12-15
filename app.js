@@ -236,7 +236,7 @@ function formRapida(){
   ${segAlm("rSegAlm",true)}<label id="rAlmL">¿Dónde almorzamos?<select id="rAlm"><option value="">Por decidir</option>${D.bares.filter(b=>b.tipo!=="cerveza").sort(ordBar).map(b=>optBar(b,false)).join("")}</select></label><div id="rAlmAv"></div>
   <label>Algo más (opcional)<input id="rNot" maxlength="140" placeholder="Ritmo tranquilo, almuerzo en Cirat…"></label>
   <div id="wxForm"></div>
-  <div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="rOk">Publicar y avisar</button></div><p class="err" id="rErr"></p></form>`;
+  <button type="button" class="btn sm" id="rMas" style="align-self:flex-start">⚙️ Más opciones (GPX, punto en el mapa, notas…)</button><div class="btns"><button type="button" class="btn" data-close>Cancelar</button><button class="btn p" id="rOk">Publicar y avisar</button></div><p class="err" id="rErr"></p></form>`;
   $("sheet").classList.add("on");
   $("segMod").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.m==="e-MTB"&&F.mod!=="e-MTB")querida();F.mod=b.dataset.m;[...$("segMod").children].forEach(x=>x.classList.toggle("on",x===b))};
   $("segDia").onclick=e=>{const b=e.target.closest("button");if(!b)return;[...$("segDia").children].forEach(x=>x.classList.toggle("on",x===b));if(b.dataset.d==="otro"){$("rFec").hidden=false;$("rFec").focus()}else{$("rFec").hidden=true;$("rFec").value=b.dataset.d;$("rFec").dispatchEvent(new Event("change"))}};
@@ -245,6 +245,7 @@ function formRapida(){
   wxVivo(()=>{const r=ruta($("rRuta").value);return{fecha:$("rFec").value,hora:$("rHor").value,km:$("rKm").value||r?.km,modalidad:F.mod,gpx_url:r?.gpx_url||null,ruta_id:$("rRuta").value}},["rFec","rHor","rKm","rRuta","segMod","segDia"]);
   const avR=()=>{const e=$("rAlmAv");if(e)e.innerHTML=F.alm?avisoCierre(bar($("rAlm").value),$("rFec").value):""};["rAlm","rFec","rRuta"].forEach(id=>$(id)?.addEventListener("change",()=>setTimeout(avR,30)));$("rSegAlm").addEventListener("click",()=>setTimeout(avR,30));
   bromasForm("rHor","rKm","rFec");$("rAlm")?.addEventListener("change",()=>bromaBar($("rAlm").value));
+  $("rMas").onclick=()=>formSalida();
   $("fRap").onsubmit=async e=>{e.preventDefault();if($("rHor").value>"07:00"&&!$("rHor").dataset.gandul)(agostoTarde($("rFec").value,$("rHor").value)?benidorm:gandul)();else if(laborable($("rFec").value,$("rHor").value))domingo();else if(+($("rKm").value||ruta($("rRuta").value)?.km||0)>80)sinCerveza();else if(!$("rRuta").value&&!F.gpx)sinGps();$("rOk").disabled=true;$("rErr").textContent="";
     const r=ruta($("rRuta").value);
     const row={modalidad:F.mod,ruta_id:r?.id||null,titulo:r?r.nombre:"Salida de "+me.nombre,fecha:$("rFec").value,hora:$("rHor").value,punto:valPunto("rPun"),km:$("rKm").value||r?.km||null,desnivel:r?.desnivel||null,gpx_url:r?.gpx_url||null,enlace:r?.enlace||null,almuerzo_id:F.alm?($("rAlm").value||null):null,almuerzo_txt:F.alm?null:SINALM,notas:$("rNot").value.trim()||null};
@@ -564,7 +565,7 @@ function vSalidas(){const tok=++SALTOK,vivo=()=>tok===SALTOK;
   if(ufs.length)h+=`<div class="row sp" style="align-items:baseline"><div class="lbl">Últimas fotos</div><a href="#fotos" style="font-size:13px;color:var(--gd);font-weight:600;text-decoration:none">Ver todas ›</a></div><div class="tirafotos">${ufs.map(f=>{const mf=metaFoto(f);return `<button data-foto="${esc(f.id)}" aria-label="Ver foto"><img loading="lazy" src="${esc(urlLimpia(f.url))}" alt="">${mf.t?`<span>${esc(mf.t)}</span>`:""}</button>`}).join("")}</div>`;
   const pas=pasadas().sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,10);
   if(pas.length)h+=`<div class="lbl">Últimas salidas</div>`+pas.map(itemSalida).join("");
-  $("view").innerHTML=h+`<button class="fab" data-act="nueva" aria-label="Nueva salida">+</button>`;
+  $("view").innerHTML=h;
 }
 function itemSalida(s){const va=asis(s.id).filter(a=>a.estado==="voy").length,b=bar(s.almuerzo_id);
   return `<div class="item ${s.estado==="cancelada"?"canc":""}" data-go="#salida-${esc(s.id)}">${badge(s.modalidad,48)}<div class="grow"><div class="t">${esc(s.titulo)}</div><div class="muted">${esc(fDia(s.fecha))} · ${esc(s.hora||"")}${s.km?" · "+esc(s.km)+" km":""} · ${sinAlm(s)?"sin almuerzo":b?esc(b.nombre):(!s.gpx_url&&!s.enlace&&!s.ruta_id?"A la aventura":"almuerzo por decidir")}</div></div><div style="text-align:right;font-size:12px;font-weight:700;color:var(--gd)">${s.estado==="cancelada"?"Cancelada":`${avatares(s.id,3,26)}<div>${va} van</div>`}</div></div>`}
@@ -862,8 +863,35 @@ function htmlInsignias(){
 }
 
 /* ---------- rutas, fijas ---------- */
+/* rutas del club: buscar por los pueblos por los que pasan */
+const nrmTxt=s=>String(s||"").normalize("NFD").replace(/[̀-ͯ]/g,"").toLowerCase().trim();
+let FRUTA="";const PRUTA={};
+async function pueblosZona(caja){let c=null;try{c=JSON.parse(LS("ccm-pueblos")||"null")}catch(_){}
+  const dentro=c&&c.b&&c.b[0]<=caja[0]&&c.b[1]<=caja[1]&&c.b[2]>=caja[2]&&c.b[3]>=caja[3];
+  if(c&&dentro&&Date.now()-c.t<30*864e5)return c.l;
+  const q=`[out:json][timeout:20];node["place"~"^(city|town|village|hamlet)$"]["name"](${caja.join(",")});out 1500;`;
+  for(const u of ["https://overpass.private.coffee/api/interpreter","https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter"]){
+    try{const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);const r=await fetch(u,{method:"POST",signal:ac.signal,headers:{"Content-Type":"application/x-www-form-urlencoded"},body:"data="+encodeURIComponent(q)});clearTimeout(to);if(!r.ok)continue;const j=await r.json();
+      const l=(j.elements||[]).map(e=>({n:e.tags.name,la:e.lat,lo:e.lon,t:e.tags.place}));LS("ccm-pueblos",JSON.stringify({t:Date.now(),b:caja,l}));return l}catch(_){}}
+  return c?c.l:null}
+async function pueblosDeRutas(){const rs=D.rutas.filter(r=>r.gpx_url);const gs={};await Promise.all(rs.map(async r=>{gs[r.id]=await gpx(r.gpx_url)}));
+  let s=90,w=180,n=-90,e=-180;Object.values(gs).forEach(g=>g&&g.pts.forEach(p=>{s=Math.min(s,p[0]);n=Math.max(n,p[0]);w=Math.min(w,p[1]);e=Math.max(e,p[1])}));
+  if(s>n)return {};const caja=[+(s-0.02).toFixed(3),+(w-0.02).toFixed(3),+(n+0.02).toFixed(3),+(e+0.02).toFixed(3)];
+  const ps=await pueblosZona(caja);if(!ps)return null;const out={};
+  rs.forEach(r=>{const g=gs[r.id];if(!g||!g.pts.length)return;const k=r.gpx_url;if(PRUTA[k]){out[r.id]=PRUTA[k];return}
+    const pts=g.pts.filter((_,i)=>i%3===0),res=[];
+    ps.forEach(p=>{const lim=p.t==="city"||p.t==="town"?1.2:0.7;if(p.la<s-0.02||p.la>n+0.02)return;let best=1e9,bi=0;pts.forEach((q,i)=>{const d=dist([p.la,p.lo],q);if(d<best){best=d;bi=i}});if(best<=lim)res.push({n:p.n,i:bi})});
+    const vistos=new Set();out[r.id]=PRUTA[k]=res.sort((a,b)=>a.i-b.i).map(x=>x.n).filter(x=>!vistos.has(x)&&vistos.add(x))});
+  return out}
 function vRutas(){const rs=D.rutas.slice().sort((a,b)=>a.nombre.localeCompare(b.nombre));
-  $("view").innerHTML=`<h2>Rutas del club</h2>${rs.map(r=>{const b=bar(r.almuerzo_id);return `<div class="card"><div class="row">${badge(r.modalidad||"Carretera",44)}<div class="grow"><b>${esc(r.nombre)}</b><div class="muted">${esc(r.modalidad||"")}${r.km?" · "+esc(r.km)+" km":""}${r.desnivel?" · "+esc(r.desnivel)+" m":""}${b?" · almuerzo en "+esc(b.nombre):""}</div>${(()=>{const vs=vals(v=>v.ruta_id===r.id);return vs.length?`<div style="margin-top:3px">${resVal(vs)}</div>`:""})()}</div></div>${r.descripcion?`<p style="margin:8px 0 0">${esc(r.descripcion)}</p>`:""}<div class="btns" style="margin-top:8px"><button class="btn sm p" data-usar="${esc(r.id)}">Programar salida</button>${r.gpx_url?`<a class="btn sm" href="${esc(safeUrl(r.gpx_url))}" download>GPX</a>`:""}${safeUrl(r.enlace)?`<a class="btn sm" href="${esc(r.enlace)}" target="_blank" rel="noopener">Strava</a>`:""}${puedo(r)?`<button class="btn sm" data-editr="${esc(r.id)}">Editar</button>`:""}</div></div>`}).join("")}<button class="btn" data-act="nuevaruta" style="width:100%">Añadir ruta del club</button>`}
+  $("view").innerHTML=`<h2>Rutas del club</h2><div class="card f" style="padding:10px 12px"><label>¿Por qué pueblo quieres pasar?<input id="rBus" list="rPue" value="${esc(FRUTA)}" placeholder="Cirat, Villahermosa, Lucena…" autocomplete="off"></label><datalist id="rPue"></datalist><div class="muted" id="rBusI" style="font-size:12px">Buscando los pueblos de cada ruta…</div></div><div id="rLista"></div><button class="btn" data-act="nuevaruta" style="width:100%">Añadir ruta del club</button>`;
+  let PR={};
+  const pinta=()=>{const q=nrmTxt($("rBus")?.value||"");FRUTA=$("rBus")?.value||"";const xs=rs.filter(r=>!q||nrmTxt(r.nombre).includes(q)||(PR[r.id]||[]).some(p=>nrmTxt(p).includes(q)));
+    $("rLista").innerHTML=xs.map(r=>{const b=bar(r.almuerzo_id),pu=PR[r.id]||[];return `<div class="card"><div class="row">${badge(r.modalidad||"Carretera",44)}<div class="grow"><b>${esc(r.nombre)}</b><div class="muted">${esc(r.modalidad||"")}${r.km?" · "+esc(r.km)+" km":""}${r.desnivel?" · "+esc(r.desnivel)+" m":""}${b?" · almuerzo en "+esc(b.nombre):""}</div>${(()=>{const vs=vals(v=>v.ruta_id===r.id);return vs.length?`<div style="margin-top:3px">${resVal(vs)}</div>`:""})()}</div></div>${pu.length?`<div class="rpue">📍 ${pu.map(p=>q&&nrmTxt(p).includes(q)?`<b>${esc(p)}</b>`:esc(p)).join(" · ")}</div>`:""}${r.descripcion?`<p style="margin:8px 0 0">${esc(r.descripcion)}</p>`:""}<div class="btns" style="margin-top:8px"><button class="btn sm p" data-usar="${esc(r.id)}">Programar salida</button>${r.gpx_url?`<a class="btn sm" href="${esc(safeUrl(r.gpx_url))}" download>GPX</a>`:""}${safeUrl(r.enlace)?`<a class="btn sm" href="${esc(r.enlace)}" target="_blank" rel="noopener">Strava</a>`:""}${puedo(r)?`<button class="btn sm" data-editr="${esc(r.id)}">Editar</button>`:""}</div></div>`}).join("")||`<div class="empty">Ninguna ruta del club pasa por «${esc($("rBus").value)}».</div>`};
+  pinta();$("rBus").oninput=pinta;
+  pueblosDeRutas().then(r=>{if(!$("rBusI"))return;if(r===null){$("rBusI").innerHTML=`No se han podido cargar los pueblos ahora. <button class="btn sm" id="rRe">Reintentar</button>`;$("rRe").onclick=vRutas;return}
+    PR=r;const todos=[...new Set(Object.values(r).flat())].sort((a,b)=>a.localeCompare(b,"es"));$("rPue").innerHTML=todos.map(p=>`<option value="${esc(p)}">`).join("");
+    $("rBusI").textContent=todos.length?`Escribe un pueblo: ${todos.length} pueblos en las rutas del club.`:"";pinta()})}
 function formRuta(r){F={gpx:r?.gpx_url||null,mod:r?.modalidad||"Carretera"};const al=D.bares.filter(b=>b.tipo!=="cerveza");
   $("pane").innerHTML=`<h2>${r?"Editar ruta":"Nueva ruta del club"}</h2><form class="f" id="fR"><div class="seg" id="segR">${Object.keys(MOD).map(k=>`<button type="button" data-m="${k}" class="${k===F.mod?"on":""}"><img src="${MOD[k].logo}" alt="">${k}</button>`).join("")}</div><label>Nombre<input id="rN" required maxlength="80" value="${esc(r?.nombre||"")}"></label><div class="two"><label>Km<input id="rK" type="number" value="${esc(r?.km||"")}"></label><label>Desnivel<input id="rD" type="number" value="${esc(r?.desnivel||"")}"></label></div><label>Almuerzo habitual<select id="rA"><option value="">—</option>${al.slice().sort(ordBar).map(b=>optBar(b,r?.almuerzo_id===b.id)).join("")}</select></label><label>GPX<input type="file" id="rG" accept=".gpx,application/gpx+xml,application/xml,text/xml"></label><div class="muted" id="rGi">${F.gpx?"Tiene GPX.":""}</div><label>Enlace (Strava, Wikiloc…)<input id="rE" type="url" value="${esc(r?.enlace||"")}"></label><label>Descripción<textarea id="rX" maxlength="500">${esc(r?.descripcion||"")}</textarea></label><div class="btns"><button type="button" class="btn" data-close>Cancelar</button>${r&&puedo(r)?`<button type="button" class="btn r" id="rDel">Borrar</button>`:""}<button class="btn p">Guardar</button></div></form>`;$("sheet").classList.add("on");
   $("segR").onclick=e=>{const b=e.target.closest("button");if(!b)return;if(b.dataset.m==="e-MTB"&&F.mod!=="e-MTB")querida();F.mod=b.dataset.m;[...$("segR").children].forEach(x=>x.classList.toggle("on",x===b))};
