@@ -319,3 +319,4 @@ html.grande #view,html.grande header,html.grande .pane{zoom:1.18}
 .motivos{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.motivos .chip{border:1px solid #e6a39b;background:#fff;color:#7a1d12;border-radius:16px;padding:7px 11px;font-size:14px}.motivos .chip.on{background:#c0392b;color:#fff;border-color:#c0392b}.cmot{font-size:13px;font-weight:400}
 .avt{background-size:cover!important;background-position:center!important;background-repeat:no-repeat}
 .vannom{color:#1A4731}.hgrid .vannom{display:none}
+.plazas{display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 14px}.plazas .chip{border:1px solid #A9D08E;background:#fff;color:#1A4731;border-radius:14px;padding:10px 14px;font-size:16px;font-weight:700;min-width:46px}.plazas .chip.on{background:#106A1B;color:#fff;border-color:#106A1B}
