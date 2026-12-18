@@ -75,6 +75,7 @@ const fmtN=n=>n==null?"—":n.toFixed(1).replace(".",",");
 const IDXC=new Map();
 function indice(t,k){const arr=D[t]||[],c=IDXC.get(t+"|"+k);if(c&&c.arr===arr&&c.n===arr.length)return c.m;const m=new Map();for(const x of arr){const v=x[k];let l=m.get(v);if(!l)m.set(v,l=[]);l.push(x)}IDXC.set(t+"|"+k,{arr,n:arr.length,m});return m}
 const asis=id=>(indice("asistencias","salida_id").get(id)||[]).slice();
+const cancVistas=()=>{try{return JSON.parse(LS("ccm-cancv")||"[]")}catch(e){return[]}};const marcaCanc=id=>{const v=cancVistas();if(!v.includes(id)){v.push(id);LS("ccm-cancv",JSON.stringify(v.slice(-200)))}};const cancNueva=s=>s.estado==="cancelada"&&!cancVistas().includes(s.id);
 const proximas=()=>D.salidas.filter(s=>s.fecha>=hoyISO()).sort((a,b)=>(a.fecha+(a.hora||"")).localeCompare(b.fecha+(b.hora||"")));
 let PASC=null;const pasadas=()=>{const h=hoyISO(),nc=D.salidas.reduce((n,s)=>n+(s.estado==="cancelada"?1:0),0);if(!PASC||PASC.arr!==D.salidas||PASC.n!==D.salidas.length||PASC.h!==h||PASC.nc!==nc)PASC={arr:D.salidas,n:D.salidas.length,h,nc,r:D.salidas.filter(s=>s.fecha<h&&s.estado!=="cancelada")};return PASC.r.slice()};
 
@@ -516,7 +517,8 @@ let filtroMod="Todas";
 function badge(mod,size=46){const m=MOD[mod]||MOD.Carretera;return `<div class="badge" style="width:${size}px;height:${size}px"><img src="${m.logo}" alt="${esc(mod)}"></div>`}
 let SALTOK=0;
 function vSalidas(){const tok=++SALTOK,vivo=()=>tok===SALTOK;
-  const pr=proximas().filter(s=>filtroMod==="Todas"||s.modalidad===filtroMod);
+  const prT=proximas().filter(s=>s.estado!=="cancelada"||cancNueva(s));
+  const pr=prT.filter(s=>filtroMod==="Todas"||s.modalidad===filtroMod);
   const next=pr.find(s=>s.estado!=="cancelada");
   let h="";
   h+=`<div class="saludo" id="saludo"><div class="sg"><div class="st">${saludoTxt()}, ${esc((me.nombre||"").split(" ")[0]||"ciclista")}</div><div class="sd">${esc((d=>d[0].toUpperCase()+d.slice(1))(new Date().toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"long"})))}</div><div class="sd" id="sDonde"></div></div><div class="sw" id="swx"><span class="muted">…</span></div></div>`;
@@ -530,6 +532,7 @@ function vSalidas(){const tok=++SALTOK,vivo=()=>tok===SALTOK;
       pintaSal({t:R.tmin===R.tmax?R.tmax:R.tmin+"–"+R.tmax,st:R.st,c:R.c,v:R.v,r:R.r,p:R.p,dia:true,frase:a?a.ic+" "+a.t+(R.avisos.length>1?" · y "+(R.avisos.length-1)+" aviso"+(R.avisos.length>2?"s":"")+" más":""):"🚴 Buen tiempo previsto para la salida."},`🗓 Tiempo para la próxima salida: <b>${esc(fDia(next.fecha))} · ${esc(next.hora||"08:00")}–${R.fin}</b>`)});
   dondeEstoy().then(d=>{if(!vivo())return;const e=$("sDonde");if(e)e.textContent="📍 "+d.n;
     if(!next)ahoraMontanejos(d.la,d.lo).then(w=>w&&pintaSal({...w,frase:fraseTiempo(w)},"🕒 El tiempo ahora · no hay salidas programadas"))});
+  proximas().filter(cancNueva).forEach(s=>{h+=`<div class="cbanner"><a href="#salida-${esc(s.id)}">❌ <b>Salida cancelada:</b> ${esc(s.titulo)} · ${esc(fDia(s.fecha))}${s.hora?" · "+esc(s.hora.slice(0,5)):""} ›</a><button data-cvista="${esc(s.id)}" aria-label="Entendido">Entendido</button></div>`});
   h+=htmlReto();
   h+=htmlAvisoEspacio();
   h+=htmlViajeInicio();
@@ -556,7 +559,7 @@ function vSalidas(){const tok=++SALTOK,vivo=()=>tok===SALTOK;
   }
   h+=`<button class="rapida" data-act="rapida"><span class="ri">🚴</span><span><b>¿Quién sale mañana?</b><small>Publica una salida en 20 segundos y avisa al club</small></span><span>›</span></button>`;
   const TODAS={c:"#1a1d1a"};
-  h+=`<div class="mods" role="toolbar" aria-label="Filtrar por modalidad">${["Todas",...Object.keys(MOD)].map(m=>{const x=m==="Todas"?TODAS:MOD[m],n=m==="Todas"?proximas().length:proximas().filter(s=>s.modalidad===m).length;return `<button class="mod ${m===filtroMod?"on":""}" data-mod="${m}" style="--c:${x.c}"><span class="mi">${m==="Todas"?`<span class="trio">${Object.values(MOD).map(y=>`<img src="${y.logo}" alt="">`).join("")}</span>`:`<img src="${x.logo}" alt="">`}</span><span class="mn">${m}</span>${n?`<span class="mc">${n}</span>`:""}</button>`}).join("")}</div><div class="lbl">Calendario</div>`;
+  h+=`<div class="mods" role="toolbar" aria-label="Filtrar por modalidad">${["Todas",...Object.keys(MOD)].map(m=>{const x=m==="Todas"?TODAS:MOD[m],n=m==="Todas"?prT.filter(s=>s.estado!=="cancelada").length:prT.filter(s=>s.modalidad===m&&s.estado!=="cancelada").length;return `<button class="mod ${m===filtroMod?"on":""}" data-mod="${m}" style="--c:${x.c}"><span class="mi">${m==="Todas"?`<span class="trio">${Object.values(MOD).map(y=>`<img src="${y.logo}" alt="">`).join("")}</span>`:`<img src="${x.logo}" alt="">`}</span><span class="mn">${m}</span>${n?`<span class="mc">${n}</span>`:""}</button>`}).join("")}</div><div class="lbl">Calendario</div>`;
   const rest=pr.filter(s=>s!==next);
   const mm=filtroMod==="Todas"?null:MOD[filtroMod];
   h+=rest.length?rest.map(itemSalida).join(""):(next?"":`<div class="vacio">${mm?`<img src="${mm.logo}" alt="" class="v1">`:`<div class="vl">${Object.values(MOD).map(x=>`<img src="${x.logo}" alt="">`).join("")}</div>`}<b>${mm?"No hay salidas de "+esc(filtroMod)+" programadas":"No hay salidas programadas"}</b><span>¿Quedamos? Programa la próxima y el club recibe el aviso.</span><button class="btn p" data-act="nueva">+ Programar salida</button></div>`);
@@ -566,6 +569,7 @@ function vSalidas(){const tok=++SALTOK,vivo=()=>tok===SALTOK;
   const pas=pasadas().sort((a,b)=>b.fecha.localeCompare(a.fecha)).slice(0,10);
   if(pas.length)h+=`<div class="lbl">Últimas salidas</div>`+pas.map(itemSalida).join("");
   $("view").innerHTML=h;
+  $("view").querySelectorAll("[data-cvista]").forEach(b=>b.onclick=e=>{e.stopPropagation();marcaCanc(b.dataset.cvista);vSalidas()});
 }
 function itemSalida(s){const va=asis(s.id).filter(a=>a.estado==="voy").length,b=bar(s.almuerzo_id);
   return `<div class="item ${s.estado==="cancelada"?"canc":""}" data-go="#salida-${esc(s.id)}">${badge(s.modalidad,48)}<div class="grow"><div class="t">${esc(s.titulo)}</div><div class="muted">${esc(fDia(s.fecha))} · ${esc(s.hora||"")}${s.km?" · "+esc(s.km)+" km":""} · ${sinAlm(s)?"sin almuerzo":b?esc(b.nombre):(!s.gpx_url&&!s.enlace&&!s.ruta_id?"A la aventura":"almuerzo por decidir")}</div></div><div style="text-align:right;font-size:12px;font-weight:700;color:var(--gd)">${s.estado==="cancelada"?"Cancelada":`${avatares(s.id,3,26)}<div>${va} van</div>`}</div></div>`}
@@ -577,7 +581,7 @@ function vSalida(id){
   const coches=voy.filter(a=>a.coche),plz=coches.reduce((n,a)=>n+(a.plazas_coche||0),0);
   const vot=D.votaciones.find(v=>v.salida_id===s.id);
   let h=`<div class="hero" style="cursor:default"><div class="hd" style="background:${m.c}">${badge(s.modalidad,58)}<div class="grow"><div style="font-size:12px;opacity:.9">${esc(s.modalidad)}${r?" · Ruta del club":""}${s.fija_id?" · Salida fija":""}</div><div style="font-size:24px;font-weight:700;line-height:1.1">${esc(s.titulo)}</div><div style="font-size:13px">${esc(fDia(s.fecha))} · ${esc(s.hora||"")} · ${esc(s.punto||"")}</div></div></div>
-  ${s.estado==="cancelada"?`<div class="aviso" style="margin:12px">Salida cancelada</div>`:""}
+  ${s.estado==="cancelada"?(marcaCanc(s.id),`<div class="aviso" style="margin:12px">❌ Salida cancelada. Ya no sale en la pantalla de inicio.</div>`):""}
   <div class="stats"><div><b>${s.km?esc(s.km)+" km":"—"}</b><span>distancia</span></div><div><b>${s.desnivel?esc(s.desnivel)+" m":"—"}</b><span>desnivel</span></div><div><b>${esc(s.nivel||"—")}</b><span>${s.ritmo?esc(s.ritmo):"nivel"}</span></div></div></div>`;
   if(s.fecha===hoyISO()&&s.estado!=="cancelada"&&mia&&mia.estado!=="no")h+=htmlEnRuta(s);
   h+=`<div class="card"><div id="wx"><div class="muted">Cargando la previsión…</div></div></div>`;
