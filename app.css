@@ -316,3 +316,4 @@ html.grande #view,html.grande header,html.grande .pane{zoom:1.18}
 .apbtns{display:flex;gap:8px;margin-top:10px}.apbtns .btn.apunta{margin-top:0;flex:1}.apbtns .btn.apunta.coche{flex:0 0 auto;background:#fff;color:#1A4731;border:1px solid #A9D08E}.apbtns .btn.apunta.coche.si{background:#eaf4df}
 .cochetxt{margin-top:6px;font-size:13px;color:#1A4731}.hgrid .cochetxt{font-size:11.5px}.hgrid .apbtns{gap:5px;margin-top:8px}.hgrid .apbtns .btn.apunta.coche{padding:7px 8px}
 .apbtns .btn.apunta{width:auto;min-width:0;white-space:nowrap;flex:1 1 0}.apbtns .btn.apunta.coche{flex:0 0 auto}.hgrid .apbtns .btn.apunta{padding-left:4px;padding-right:4px}
+.motivos{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.motivos .chip{border:1px solid #e6a39b;background:#fff;color:#7a1d12;border-radius:16px;padding:7px 11px;font-size:14px}.motivos .chip.on{background:#c0392b;color:#fff;border-color:#c0392b}.cmot{font-size:13px;font-weight:400}

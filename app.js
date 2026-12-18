@@ -532,7 +532,7 @@ function vSalidas(){const tok=++SALTOK,vivo=()=>tok===SALTOK;
       pintaSal({t:R.tmin===R.tmax?R.tmax:R.tmin+"–"+R.tmax,st:R.st,c:R.c,v:R.v,r:R.r,p:R.p,dia:true,frase:a?a.ic+" "+a.t+(R.avisos.length>1?" · y "+(R.avisos.length-1)+" aviso"+(R.avisos.length>2?"s":"")+" más":""):"🚴 Buen tiempo previsto para la salida."},`🗓 Tiempo para la próxima salida: <b>${esc(fDia(next.fecha))} · ${esc(next.hora||"08:00")}–${R.fin}</b>`)});
   dondeEstoy().then(d=>{if(!vivo())return;const e=$("sDonde");if(e)e.textContent="📍 "+d.n;
     if(!next)ahoraMontanejos(d.la,d.lo).then(w=>w&&pintaSal({...w,frase:fraseTiempo(w)},"🕒 El tiempo ahora · no hay salidas programadas"))});
-  proximas().filter(cancNueva).forEach(s=>{h+=`<div class="cbanner"><a href="#salida-${esc(s.id)}">❌ <b>Salida cancelada:</b> ${esc(s.titulo)} · ${esc(fDia(s.fecha))}${s.hora?" · "+esc(s.hora.slice(0,5)):""} ›</a><button data-cvista="${esc(s.id)}" aria-label="Entendido">Entendido</button></div>`});
+  proximas().filter(cancNueva).forEach(s=>{h+=`<div class="cbanner"><a href="#salida-${esc(s.id)}">❌ <b>Salida cancelada:</b> ${esc(s.titulo)} · ${esc(fDia(s.fecha))}${s.hora?" · "+esc(s.hora.slice(0,5)):""}${s.motivo_cancel?`<br><span class="cmot">Motivo: ${esc(s.motivo_cancel)}</span>`:""} ›</a><button data-cvista="${esc(s.id)}" aria-label="Entendido">Entendido</button></div>`});
   h+=htmlReto();
   h+=htmlAvisoEspacio();
   h+=htmlViajeInicio();
@@ -588,7 +588,7 @@ function vSalida(id){
   const coches=voy.filter(a=>a.coche),plz=coches.reduce((n,a)=>n+(a.plazas_coche||0),0);
   const vot=D.votaciones.find(v=>v.salida_id===s.id);
   let h=`<div class="hero" style="cursor:default"><div class="hd" style="background:${m.c}">${badge(s.modalidad,58)}<div class="grow"><div style="font-size:12px;opacity:.9">${esc(s.modalidad)}${r?" · Ruta del club":""}${s.fija_id?" · Salida fija":""}</div><div style="font-size:24px;font-weight:700;line-height:1.1">${esc(s.titulo)}</div><div style="font-size:13px">${esc(fDia(s.fecha))} · ${esc(s.hora||"")} · ${esc(s.punto||"")}</div></div></div>
-  ${s.estado==="cancelada"?(marcaCanc(s.id),`<div class="aviso" style="margin:12px">❌ Salida cancelada. Ya no sale en la pantalla de inicio.</div>`):""}
+  ${s.estado==="cancelada"?(marcaCanc(s.id),`<div class="aviso" style="margin:12px">❌ <b>Salida cancelada</b>${s.motivo_cancel?`<br>Motivo: ${esc(s.motivo_cancel)}`:""}<br><span style="font-size:13px">Ya no sale en la pantalla de inicio.</span></div>`):""}
   <div class="stats"><div><b>${s.km?esc(s.km)+" km":"—"}</b><span>distancia</span></div><div><b>${s.desnivel?esc(s.desnivel)+" m":"—"}</b><span>desnivel</span></div><div><b>${esc(s.nivel||"—")}</b><span>${s.ritmo?esc(s.ritmo):"nivel"}</span></div></div></div>`;
   if(s.fecha===hoyISO()&&s.estado!=="cancelada"&&mia&&mia.estado!=="no")h+=htmlEnRuta(s);
   h+=`<div class="card"><div id="wx"><div class="muted">Cargando la previsión…</div></div></div>`;
@@ -1607,6 +1607,10 @@ async function vDev(){setTimeout(async()=>{let L=[];try{L=await devApi("dev_con_
 const cerrar=()=>$("sheet").classList.remove("on");
 document.addEventListener("submit",e=>{const f=e.target;if(!f.closest("#pane"))return;if(f.dataset.env&&Date.now()-f.dataset.env<2000){e.preventDefault();e.stopImmediatePropagation();return}f.dataset.env=Date.now()},true);
 const confirmar=t=>window.confirm?window.confirm(t):true;
+function formCancelar(sid){const s=D.salidas.find(x=>x.id===sid);if(!s)return;const M=["🌧 Lluvia","💨 Viento","🥶 Frío o hielo","👥 Pocos apuntados","🚧 Carretera cortada","🙋 El organizador no puede"];
+  $("pane").innerHTML=`<h2>Cancelar «${esc(s.titulo)}»</h2><p class="muted" style="margin-top:0">Se avisará a todo el club. Di por qué, así nadie se queda con la duda.</p><form class="f" id="fCa"><div class="motivos">${M.map(m=>`<button type="button" class="chip" data-m="${esc(m)}">${esc(m)}</button>`).join("")}</div><label>Motivo<textarea id="caM" maxlength="160" placeholder="Ej.: rachas de 90 km/h en Ragudo"></textarea></label><div class="btns"><button type="button" class="btn" data-close>Volver</button><button class="btn r">Cancelar salida</button></div></form>`;$("sheet").classList.add("on");
+  $("pane").querySelectorAll("[data-m]").forEach(b=>b.onclick=()=>{const t=$("caM");t.value=t.value&&!M.some(m=>t.value===m)?t.value:b.dataset.m;$("pane").querySelectorAll("[data-m]").forEach(x=>x.classList.toggle("on",x===b))});
+  $("fCa").onsubmit=async e=>{e.preventDefault();const m=$("caM").value.trim()||null;try{await upd("salidas",sid,{estado:"cancelada",motivo_cancel:m});cerrar();avisar("cancelada",sid);recargar("salidas");toast("Salida cancelada y aviso enviado")}catch(err){toast(err.message)}}}
 async function irEnCoche(sid){const s=D.salidas.find(x=>x.id===sid);if(!s||s.estado==="cancelada")return;const v=prompt(`🚗 Vas en coche a «${s.titulo}». ¿Cuántas plazas libres llevas? (0 si vas lleno)`,"3");if(v===null)return;const n=Math.max(0,Math.min(8,parseInt(v,10)||0));await setAsis(sid,"voy",{coche:true,plazas_coche:n});toast(n?`Apuntado en coche con ${n} plaza${n>1?"s":""} libre${n>1?"s":""} 🚗`:"Apuntado en coche 🚗")}
 async function accionPendiente(){const q=new URLSearchParams(location.search),acc=q.get("acc"),sid=q.get("sid");if(!acc||!sid)return;history.replaceState(null,"",location.pathname+"#salida-"+sid);
   try{if(acc==="coche")await irEnCoche(sid);else if(acc==="voy"){await setAsis(sid,"voy");toast("¡Apuntado!")}route()}catch(err){toast(err.message)}}
@@ -1655,8 +1659,8 @@ document.addEventListener("click",async e=>{
   const a=t.dataset.act;if(!a)return;
   ({volver:()=>atras(),yo:async()=>{if(!mapa)return;toast("Buscando tu ubicación…");try{const[la,lo]=await posicion();if(mapa){mapa.setView([la,lo],15);L.circleMarker([la,lo],{radius:8,color:"#fff",weight:3,fillColor:"#1e6fd9",fillOpacity:1}).addTo(mapa)}}catch(err){toast(err.message)}},rapida:()=>formRapida(),sos:()=>vSOS(),aqui:()=>marcarAqui(),nueva:()=>formSalida(null),editar:()=>formSalida(s),nuevobar:()=>formBar(null),editbar:()=>formBar(bar($("view").dataset.bid)),nuevaruta:()=>formRuta(null),nuevafija:formFija,nuevoevento:formEvento,nuevopedido:()=>formPedido(null),editpedido:()=>formPedido(D.pedidos.find(x=>x.id===$("view").dataset.pid)),nuevalista:()=>formLista(null),resumen:()=>formResumen(s),waresumen:()=>compartir(textoResumen(s)),nuevaencuesta:formEncuesta,
    async delbar(){if(!confirmar("¿Borrar este sitio y sus reseñas?"))return;await del("bares",$("view").dataset.bid);location.hash="#bares";recargar("bares")},
-   async cancelar(){if(!confirmar("¿Cancelar la salida? Se avisará a todos."))return;await upd("salidas",sid,{estado:"cancelada"});avisar("cancelada",sid);recargar("salidas")},
-   async reactivar(){await upd("salidas",sid,{estado:"activa"});avisar("cambio",sid);recargar("salidas")},
+   cancelar(){formCancelar(sid)},
+   async reactivar(){await upd("salidas",sid,{estado:"activa",motivo_cancel:null});avisar("cambio",sid);recargar("salidas")},
    async borrar(){if(!confirmar("¿Borrar la salida para siempre?"))return;const conGente=asis(sid).some(a=>a.estado==="voy"&&a.device!==me.device);await del("salidas",sid);location.hash="#salidas";recargar("salidas");if(conGente)noAprueba()},
    async coche(){const cur=D.asistencias.find(x=>x.id===sid+":"+me.device);const n=window.prompt?prompt("¿Cuántas plazas libres llevas? (0 = no llevo coche)",cur?.plazas_coche||3):"3";if(n===null)return;await setAsis(sid,null,{coche:+n>0,plazas_coche:+n||null})},
    async material(){$("pane").innerHTML=`<h2>¿Qué material llevas?</h2><div class="btns">${MATERIAL.map(m=>`<button class="btn" data-mat="${m}">${m}</button>`).join("")}</div><div class="btns" style="margin-top:10px"><button class="btn" data-mat="">Nada</button><button class="btn" data-close>Cerrar</button></div>`;$("sheet").classList.add("on")},
