@@ -291,3 +291,19 @@ html.grande #view,html.grande header,html.grande .pane{zoom:1.18}
 .bbus{width:100%;margin:4px 0 6px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;font-size:16px;background:#fff;box-sizing:border-box}.bpue{font-weight:700;margin:14px 2px 6px;font-size:15px}
 
 .cbanner{display:flex;align-items:center;gap:8px;background:#fde8e6;border:1px solid #e6a39b;color:#7a1d12;border-radius:14px;padding:10px 12px;margin-bottom:12px;font-size:15px}.cbanner a{flex:1;color:inherit;text-decoration:none}.cbanner button{flex:none;border:0;background:#c0392b;color:#fff;border-radius:10px;padding:8px 10px;font-weight:700;font-size:13px}
+.hsub{font-size:12px;opacity:.9}.htit{font-size:21px;font-weight:700}
+.hgrid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-bottom:14px}.hgrid .hero{margin:0;border-radius:18px;font-size:13px;display:flex;flex-direction:column}
+.hgrid .hero .hmapa{height:96px}.hgrid .hero.conmapa .hd{margin-top:-34px}.hgrid .hd{padding:10px 10px 9px;gap:8px;align-items:flex-start}.hgrid .hd .badge{width:30px!important;height:30px!important;border-radius:9px}
+.hgrid .hsub{font-size:10.5px;line-height:1.25}.hgrid .htit{font-size:15px;line-height:1.2;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.hgrid .stats{padding:8px 6px 4px;gap:0}.hgrid .stats b{font-size:13.5px}.hgrid .stats span{font-size:10.5px}
+.hgrid .hero>div:last-child{padding:0 10px 10px!important;font-size:12.5px!important;line-height:1.35}.hgrid .vanrow{gap:6px;margin-top:6px}.hgrid .vanrow .muted{font-size:12px}
+.hgrid .vanrow img,.hgrid .vanrow .av,.hgrid .vanrow>*:first-child>*{width:24px!important;height:24px!important;font-size:10px!important}
+.hgrid #wxHero0,.hgrid [id^=wxHero]{font-size:11.5px}.hgrid [id^=wxHero] .wxav,.hgrid [id^=wxHero]>div{padding:6px 8px!important;font-size:11.5px!important}
+.hgrid .stats>div{min-width:0}.hgrid .stats b,.hgrid .stats span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:block}
+.hgrid [id^=wxHero] *{font-size:11.5px!important}.hgrid [id^=wxHero] img,.hgrid [id^=wxHero] .ic{width:18px!important;height:18px!important}
+.hgrid .hero:last-child:nth-child(odd){grid-column:1/-1}
+.hgrid.tres{grid-template-columns:1fr 1fr 1fr;gap:7px}.hgrid.tres .hero:last-child:nth-child(odd){grid-column:auto}
+.hgrid.tres .hmapa{height:70px}.hgrid.tres .hero.conmapa .hd{margin-top:-26px;padding-top:18px}.hgrid.tres .hd{flex-direction:column;gap:4px;padding:8px}.hgrid.tres .hd .badge{width:24px!important;height:24px!important}
+.hgrid.tres .htit{font-size:13px}.hgrid.tres .hsub{font-size:10px}
+.hgrid.tres .stats{grid-template-columns:1fr 1fr;display:grid}.hgrid.tres .stats>div:nth-child(3){display:none}.hgrid.tres .stats b{font-size:12px}.hgrid.tres .stats span{font-size:9.5px}
+.hgrid.tres .hero>div:last-child{font-size:11px!important;padding:0 8px 8px!important}.hgrid.tres [id^=wxHero]{display:none}
