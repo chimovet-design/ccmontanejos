@@ -318,3 +318,4 @@ html.grande #view,html.grande header,html.grande .pane{zoom:1.18}
 .apbtns .btn.apunta{width:auto;min-width:0;white-space:nowrap;flex:1 1 0}.apbtns .btn.apunta.coche{flex:0 0 auto}.hgrid .apbtns .btn.apunta{padding-left:4px;padding-right:4px}
 .motivos{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px}.motivos .chip{border:1px solid #e6a39b;background:#fff;color:#7a1d12;border-radius:16px;padding:7px 11px;font-size:14px}.motivos .chip.on{background:#c0392b;color:#fff;border-color:#c0392b}.cmot{font-size:13px;font-weight:400}
 .avt{background-size:cover!important;background-position:center!important;background-repeat:no-repeat}
+.vannom{color:#1A4731}.hgrid .vannom{display:none}
