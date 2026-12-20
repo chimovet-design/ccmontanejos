@@ -76,6 +76,8 @@ const IDXC=new Map();
 function indice(t,k){const arr=D[t]||[],c=IDXC.get(t+"|"+k);if(c&&c.arr===arr&&c.n===arr.length)return c.m;const m=new Map();for(const x of arr){const v=x[k];let l=m.get(v);if(!l)m.set(v,l=[]);l.push(x)}IDXC.set(t+"|"+k,{arr,n:arr.length,m});return m}
 const asis=id=>(indice("asistencias","salida_id").get(id)||[]).slice();
 const cancVistas=()=>{try{return JSON.parse(LS("ccm-cancv")||"[]")}catch(e){return[]}};const marcaCanc=id=>{const v=cancVistas();if(!v.includes(id)){v.push(id);LS("ccm-cancv",JSON.stringify(v.slice(-200)))}};const cancNueva=s=>s.estado==="cancelada"&&!cancVistas().includes(s.id);
+const almPendientes=()=>{let ok=[];try{ok=JSON.parse(LS("ccm-almok")||"[]")}catch(e){}const ahora=Date.now();return D.salidas.filter(s=>s.estado!=="cancelada"&&s.device===me.device&&!ok.includes(s.id)&&(()=>{const t=new Date(s.fecha+"T"+((s.hora||"08:00").slice(0,5))+":00").getTime();return ahora>t+3*3600e3&&ahora<t+4*86400e3})()).slice(0,2)};
+const almHecho=id=>{let ok=[];try{ok=JSON.parse(LS("ccm-almok")||"[]")}catch(e){}ok.push(id);LS("ccm-almok",JSON.stringify(ok.slice(-100)))};
 const proximas=()=>D.salidas.filter(s=>s.fecha>=hoyISO()).sort((a,b)=>(a.fecha+(a.hora||"")).localeCompare(b.fecha+(b.hora||"")));
 let PASC=null;const pasadas=()=>{const h=hoyISO(),nc=D.salidas.reduce((n,s)=>n+(s.estado==="cancelada"?1:0),0);if(!PASC||PASC.arr!==D.salidas||PASC.n!==D.salidas.length||PASC.h!==h||PASC.nc!==nc)PASC={arr:D.salidas,n:D.salidas.length,h,nc,r:D.salidas.filter(s=>s.fecha<h&&s.estado!=="cancelada")};return PASC.r.slice()};
 
@@ -532,6 +534,7 @@ function vSalidas(){const tok=++SALTOK,vivo=()=>tok===SALTOK;
       pintaSal({t:R.tmin===R.tmax?R.tmax:R.tmin+"–"+R.tmax,st:R.st,c:R.c,v:R.v,r:R.r,p:R.p,dia:true,frase:a?a.ic+" "+a.t+(R.avisos.length>1?" · y "+(R.avisos.length-1)+" aviso"+(R.avisos.length>2?"s":"")+" más":""):"🚴 Buen tiempo previsto para la salida."},`🗓 Tiempo para la próxima salida: <b>${esc(fDia(next.fecha))} · ${esc(next.hora||"08:00")}–${R.fin}</b>`)});
   dondeEstoy().then(d=>{if(!vivo())return;const e=$("sDonde");if(e)e.textContent="📍 "+d.n;
     if(!next)ahoraMontanejos(d.la,d.lo).then(w=>w&&pintaSal({...w,frase:fraseTiempo(w)},"🕒 El tiempo ahora · no hay salidas programadas"))});
+  almPendientes().forEach(s=>{const b=bar(s.almuerzo_id),al=D.bares.filter(x=>x.tipo!=="cerveza").sort(ordBar);h+=`<div class="abanner" data-alm="${esc(s.id)}"><div><b>🥖 ¿Dónde almorzasteis?</b><br><span class="muted">${esc(s.titulo)} · ${esc(fDia(s.fecha))}</span></div>${b?`<button class="btn p" data-aok="${esc(s.id)}">✓ En ${esc(b.nombre)}</button>`:""}<select data-asel="${esc(s.id)}"><option value="">${b?"Fue en otro sitio…":"Elige el bar…"}</option>${al.filter(x=>!b||x.id!==b.id).map(x=>optBar(x,false)).join("")}<option value="__nuevo">➕ Otro bar que no está en la lista</option><option value="__no">No almorzamos</option></select></div>`});
   proximas().filter(cancNueva).forEach(s=>{h+=`<div class="cbanner"><a href="#salida-${esc(s.id)}">❌ <b>Salida cancelada:</b> ${esc(s.titulo)} · ${esc(fDia(s.fecha))}${s.hora?" · "+esc(s.hora.slice(0,5)):""}${s.motivo_cancel?`<br><span class="cmot">Motivo: ${esc(s.motivo_cancel)}</span>`:""} ›</a><button data-cvista="${esc(s.id)}" aria-label="Entendido">Entendido</button></div>`});
   h+=htmlReto();
   h+=htmlAvisoEspacio();
@@ -572,6 +575,9 @@ function vSalidas(){const tok=++SALTOK,vivo=()=>tok===SALTOK;
   if(pas.length)h+=`<div class="lbl">Últimas salidas</div>`+pas.map(itemSalida).join("");
   $("view").innerHTML=h;
   {const g=$("view").querySelector(".hgrid.desliza"),f=$("view").querySelector(".hflecha");if(g&&f){const upd=()=>f.hidden=g.scrollLeft+g.clientWidth>=g.scrollWidth-4;f.onclick=e=>{e.stopPropagation();g.scrollBy({left:g.clientWidth*0.66,behavior:"smooth"})};g.addEventListener("scroll",upd,{passive:true});upd()}}
+  $("view").querySelectorAll("[data-aok]").forEach(b=>b.onclick=()=>{almHecho(b.dataset.aok);toast("¡Apuntado el almuerzo!");vSalidas()});
+  $("view").querySelectorAll("[data-asel]").forEach(sl=>sl.onchange=async()=>{const id=sl.dataset.asel,v=sl.value;if(!v)return;if(v==="__nuevo"){toast("Crea el bar en Almuerzos y luego cámbialo en Editar salida");location.hash="#bares";return}
+    try{await upd("salidas",id,{almuerzo_id:v==="__no"?null:v});almHecho(id);await recargar("salidas");toast(v==="__no"?"Anotado: sin almuerzo":"¡Almuerzo cambiado!");vSalidas()}catch(err){toast(err.message)}});
   $("view").querySelectorAll("[data-coche]").forEach(b=>b.onclick=async e=>{e.stopPropagation();try{await irEnCoche(b.dataset.coche)}catch(err){toast(err.message)}});
   $("view").querySelectorAll("[data-apunta]").forEach(b=>b.onclick=async e=>{e.stopPropagation();const sid=b.dataset.apunta,s=D.salidas.find(x=>x.id===sid);if(!s)return;b.disabled=true;
     const yo=asis(sid).find(a=>a.device===me.device&&a.estado==="voy");
