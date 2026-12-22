@@ -1,0 +1,12 @@
+# Lanza a mano el vídeo del día del señor alcalde (solo se envía si ya es su hora y no se ha enviado)
+name: Vídeo del día (manual)
+on:
+  workflow_dispatch:
+jobs:
+  video:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          curl -s -X POST "https://surqzsiqsvbytzjdhhsb.supabase.co/functions/v1/avisar" \
+            -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
+            -d '{"tipo":"video"}'
