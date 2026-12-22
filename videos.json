@@ -1,0 +1,50 @@
+[
+ {
+  "id": "fornas-22",
+  "fecha": "2026-12-22",
+  "hora": "20:00",
+  "titulo": "El taponazo",
+  "video": "videos/fornas-22.mp4",
+  "poster": "videos/fornas-22.jpg"
+ },
+ {
+  "id": "fornas-23",
+  "fecha": "2026-12-23",
+  "hora": "09:00",
+  "titulo": "23 de diciembre",
+  "video": "videos/fornas-23.mp4",
+  "poster": "videos/fornas-23.jpg"
+ },
+ {
+  "id": "fornas-24",
+  "fecha": "2026-12-24",
+  "hora": "09:00",
+  "titulo": "Nochebuena",
+  "video": "videos/fornas-24.mp4",
+  "poster": "videos/fornas-24.jpg"
+ },
+ {
+  "id": "fornas-25",
+  "fecha": "2026-12-25",
+  "hora": "09:00",
+  "titulo": "Navidad",
+  "video": "videos/fornas-25.mp4",
+  "poster": "videos/fornas-25.jpg"
+ },
+ {
+  "id": "fornas-26",
+  "fecha": "2026-12-26",
+  "hora": "09:00",
+  "titulo": "26 de diciembre",
+  "video": "videos/fornas-26.mp4",
+  "poster": "videos/fornas-26.jpg"
+ },
+ {
+  "id": "fornas-27",
+  "fecha": "2026-12-27",
+  "hora": "09:00",
+  "titulo": "27 de diciembre",
+  "video": "videos/fornas-27.mp4",
+  "poster": "videos/fornas-27.jpg"
+ }
+]

@@ -8,6 +8,7 @@ on:
     - cron: "13 17 * * *"   # todos los días, 18:13 en invierno / 19:13 en verano (hora de Madrid)
     - cron: "2 18,19 * * *"  # víspera de cumpleaños: sale a las 20:00 de Madrid (invierno o verano)
     - cron: "2 5,6 * * *"    # día del cumpleaños: sale a las 7:00 de Madrid (invierno o verano)
+    - cron: "2 7,8 * * *"    # vídeo del día del señor alcalde (9:00 de Madrid)
   workflow_dispatch:
 permissions:
   contents: write
@@ -34,6 +35,15 @@ jobs:
               -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
               -d '{"tipo":"viajeplazo"}'
           fi
+  video:
+    if: github.event.schedule == '2 7,8 * * *' || github.event.schedule == '2 18,19 * * *' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Vídeo del día (la función solo lo manda si ya es su hora y no se ha mandado)
+        run: |
+          curl -s -X POST "https://surqzsiqsvbytzjdhhsb.supabase.co/functions/v1/avisar" \
+            -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
+            -d '{"tipo":"video"}'
   avisos:
     if: github.event.schedule == '13 17 * * *' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
