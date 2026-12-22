@@ -46,5 +46,13 @@
   "titulo": "27 de diciembre",
   "video": "videos/fornas-27.mp4",
   "poster": "videos/fornas-27.jpg"
+ },
+ {
+  "id": "fornas-28",
+  "fecha": "2026-12-28",
+  "hora": "09:00",
+  "titulo": "28 de diciembre",
+  "video": "videos/fornas-28.mp4",
+  "poster": "videos/fornas-28.jpg"
  }
 ]
