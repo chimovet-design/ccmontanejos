@@ -64,6 +64,14 @@
   "poster": "videos/fornas-29.jpg"
  },
  {
+  "id": "fornas-30",
+  "fecha": "2026-12-30",
+  "hora": "09:00",
+  "titulo": "30 de diciembre",
+  "video": "videos/fornas-30.mp4",
+  "poster": "videos/fornas-30.jpg"
+ },
+ {
   "id": "fornas-31",
   "fecha": "2026-12-31",
   "hora": "09:00",
