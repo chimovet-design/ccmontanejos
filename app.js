@@ -10,7 +10,7 @@ const isoOf=d=>d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+St
 const parseD=f=>{const[y,m,d]=f.split("-").map(Number);return new Date(y,m-1,d)};
 const fDia=f=>{const s=parseD(f).toLocaleDateString("es-ES",{weekday:"long",day:"numeric",month:"short"});return s[0].toUpperCase()+s.slice(1)};
 const DIAS=["Domingo","Lunes","Martes","Miércoles","Jueves","Viernes","Sábado"];
-const MOD={Carretera:{c:"#72b43a",logo:"logo-carretera.png"},"Montaña":{c:"#c62828",logo:"logo-btt.png"},"e-MTB":{c:"#2e7d32",logo:"logo-emtb.png?v=2"}};
+const MOD={Carretera:{c:"#72b43a",logo:"logo-carretera.png?v=3"},"Montaña":{c:"#c62828",logo:"logo-btt.png"},"e-MTB":{c:"#2e7d32",logo:"logo-emtb.png?v=2"}};
 const MONTANEJOS=[40.0683,-0.5227];
 const MATERIAL=["Herramienta","Cámaras","Botiquín","Bomba","Luces","Cadena/eslabón"];
 const PUNTOS={mirador:["🏞","Panorámica / mirador"],interes:["📸","Punto de interés"],aparcamiento:["🅿️","Aparcamiento"],descanso:["🪑","Zona de descanso"]};
@@ -560,7 +560,7 @@ window.addEventListener("hashchange",route);
 
 /* ---------- vistas: salidas ---------- */
 let filtroMod="Todas";
-function badge(mod,size=46){const m=MOD[mod]||MOD.Carretera;return `<div class="badge" style="width:${size}px;height:${size}px"><img src="${m.logo}" alt="${esc(mod)}"></div>`}
+function badge(mod,size=46){const m=MOD[mod]||MOD.Carretera;return `<div class="badge" style="width:${size}px;height:${size}px"><img src="${m.logo}" alt="${esc(mod)}" onerror="if(!this.dataset.r){this.dataset.r=1;this.src=this.src.split('?')[0]+'?r='+Date.now()}"></div>`}
 let SALTOK=0;
 function vSalidas(){const tok=++SALTOK,vivo=()=>tok===SALTOK;
   const prT=proximas().filter(s=>s.estado!=="cancelada"||cancNueva(s));
