@@ -649,7 +649,7 @@ function vSalida(id){
   meteo(s).then(R=>{const e=$("wx");if(e)e.innerHTML=htmlMeteo(R,s)});
   if(s.gpx_url||s.lat){mapa=nuevoMapa($("mapS"),[s.lat||MONTANEJOS[0],s.lon||MONTANEJOS[1]],12);
     if(s.gpx_url)gpx(s.gpx_url).then(g=>{if(!g||!g.pts.length||!mapa)return;const ln=L.polyline(g.pts.map(p=>[p[0],p[1]]),{color:m.c,weight:4}).addTo(mapa);mapa.fitBounds(ln.getBounds(),{padding:[16,16]});L.marker(g.pts[0].slice(0,2),{icon:pin("#161a14","Salida")}).addTo(mapa);perfil($("prof"),g.pts)});
-    [b,c].filter(x=>x&&x.lat).forEach(x=>L.marker([x.lat,x.lon],{icon:pin(x.tipo==="cerveza"?"#e8a317":m.c,x.tipo==="cerveza"?"Cerveza":"Almuerzo")}).addTo(mapa));
+    [b,c].filter(x=>x&&x.lat).forEach(x=>L.marker([x.lat,x.lon],{icon:pin(x.tipo==="cerveza"?"#e8a317":m.c,(x.tipo==="cerveza"?"🍺 ":"🥖 ")+esc(x.nombre))}).addTo(mapa));
   }
 }
 function htmlVotacion(v){const vs=D.votos.filter(x=>x.votacion_id===v.id),tot=vs.length||1,mio=vs.find(x=>x.device===me.device);
@@ -861,7 +861,9 @@ let modoMapa=null,heroMaps=[];
 function vMapa(){
   $("view").innerHTML=`<button class="btn p" data-act="aqui" style="width:100%;min-height:48px;margin-bottom:8px">📍 Marcar donde estoy (fuente, peligro…)</button><div class="chips" style="margin-bottom:8px"><button class="chip" data-mm="zona">+ Aviso de zona</button><button class="chip" data-mm="fuente">+ Fuente</button><button class="chip" data-mm="bar">+ Bar</button><a class="chip" href="#calor" style="text-decoration:none">🔥 Por dónde rodamos</a></div><div class="muted" id="mmTxt" style="margin-bottom:6px">Almuerzos en verde, cerveza en amarillo, fuentes en azul, avisos en rojo y puntos de interés en morado.</div><div style="position:relative"><div class="mapbig" id="mapG"></div><button class="mapback" data-act="volver" aria-label="Volver">‹ Volver</button><button class="locbtn" data-act="yo" aria-label="Ir a mi ubicación">◎</button></div><div class="aquifix" id="aquiPanel" hidden></div>`;
   mapa=nuevoMapa($("mapG"),MONTANEJOS,10);if(!mapa)return;
-  D.bares.filter(b=>b.lat).forEach(b=>L.marker([b.lat,b.lon],{icon:pin(b.tipo==="cerveza"?"#e8a317":"#72b43a",esc(b.nombre))}).addTo(mapa).on("click",()=>location.hash="#bar-"+b.id));
+  {const g={};D.bares.filter(b=>b.lat).forEach(b=>{const k=(+b.lat).toFixed(3)+","+(+b.lon).toFixed(3);(g[k]=g[k]||[]).push(b)});
+   Object.values(g).forEach(bs=>bs.forEach((b,i)=>{let la=+b.lat,lo=+b.lon;if(bs.length>1){const a=2*Math.PI*i/bs.length,r=0.0009;la+=r*Math.sin(a);lo+=r*1.3*Math.cos(a)}
+     L.marker([la,lo],{icon:pin(b.tipo==="cerveza"?"#e8a317":"#72b43a",(b.tipo==="cerveza"?"🍺 ":"🥖 ")+esc(b.nombre))}).addTo(mapa).on("click",()=>location.hash="#bar-"+b.id)}))}
   D.fuentes.filter(f=>f.lat).forEach(f=>L.marker([f.lat,f.lon],{icon:pin("#1e6fd9","💧 "+esc(f.nombre))}).addTo(mapa).bindPopup(`<b>${esc(f.nombre)}</b><br>${esc(f.notas||"")}${puedo(f)?`<br><button data-delf="${esc(f.id)}">Borrar</button>`:""}`));
   D.zonas.filter(z=>z.lat&&PUNTOS[z.tipo]).forEach(z=>L.marker([z.lat,z.lon],{icon:pin("#7b1fa2",PUNTOS[z.tipo][0]+" "+esc(z.texto||PUNTOS[z.tipo][1]))}).addTo(mapa).bindPopup(`<b>${PUNTOS[z.tipo][0]} ${esc(PUNTOS[z.tipo][1])}</b><br>${esc(z.texto||"")}<br><small>${esc(z.autor||"")}</small>${puedo(z)?`<br><button data-delz="${esc(z.id)}">Quitar</button>`:""}`));
   D.zonas.filter(z=>z.lat&&!PUNTOS[z.tipo]&&(!z.caduca||z.caduca>=hoyISO())).forEach(z=>L.marker([z.lat,z.lon],{icon:pin("#c62828","⚠ "+esc(ZONAS[z.tipo]||z.tipo))}).addTo(mapa).bindPopup(`<b>${esc(ZONAS[z.tipo]||z.tipo)}</b><br>${esc(z.texto||"")}<br><small>${z.caduca?"Hasta el "+esc(fDia(z.caduca)):""} · ${esc(z.autor||"")}</small>${puedo(z)?`<br><button data-delz="${esc(z.id)}">Quitar aviso</button>`:""}`));
