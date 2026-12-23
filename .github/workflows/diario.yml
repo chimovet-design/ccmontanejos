@@ -44,6 +44,11 @@ jobs:
           curl -s -X POST "https://surqzsiqsvbytzjdhhsb.supabase.co/functions/v1/avisar" \
             -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
             -d '{"tipo":"video"}'
+      - name: Víspera de las salidas (la función solo manda a partir de las 19:50 y una vez al día)
+        run: |
+          curl -s -X POST "https://surqzsiqsvbytzjdhhsb.supabase.co/functions/v1/avisar" \
+            -H "apikey: sb_publishable_7lF2sLdoEjHJXPHrX5bAOA_mhXAZ8NY" -H "Content-Type: application/json" \
+            -d '{"tipo":"vispera"}'
   avisos:
     if: github.event.schedule == '13 17 * * *' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
