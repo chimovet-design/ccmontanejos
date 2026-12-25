@@ -9,7 +9,7 @@ on:
     - cron: "2 18,19 * * *"  # víspera de cumpleaños: sale a las 20:00 de Madrid (invierno o verano)
     - cron: "2 5,6 * * *"    # día del cumpleaños: sale a las 7:00 de Madrid (invierno o verano)
     - cron: "2 7,8 * * *"    # vídeo del día del señor alcalde (9:00 de Madrid)
-    - cron: "22,42 8 * * *"  # repesca del vídeo por si GitHub se retrasa (la función solo lo manda una vez)
+    - cron: "7,13,19,29,37,47 8 * * *"  # repescas del vídeo (9:07–9:47 Madrid) por si GitHub se retrasa; la función solo lo manda una vez
   workflow_dispatch:
 permissions:
   contents: write
@@ -37,7 +37,7 @@ jobs:
               -d '{"tipo":"viajeplazo"}'
           fi
   video:
-    if: github.event.schedule == '2 7,8 * * *' || github.event.schedule == '22,42 8 * * *' || github.event.schedule == '2 18,19 * * *' || github.event_name == 'workflow_dispatch'
+    if: github.event.schedule == '2 7,8 * * *' || github.event.schedule == '7,13,19,29,37,47 8 * * *' || github.event.schedule == '2 18,19 * * *' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     steps:
       - name: Vídeo del día (la función solo lo manda si ya es su hora y no se ha mandado)
