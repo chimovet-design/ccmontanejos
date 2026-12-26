@@ -135,7 +135,7 @@ function formActualizar(sid,keep){const s=D.salidas.find(x=>x.id===sid);if(!s)re
     try{const r=await guardaSalida(sid,row);if(Array.isArray(r)&&!r.length)throw new Error("permiso");
       await recargar("salidas");if(st.av)avisar("cambio",sid);cerrar();toast("✅ Salida actualizada"+(st.av?" y avisados los apuntados":""));if(location.hash.startsWith("#salida-"))vSalida(sid);else vSalidas()}
     catch(err){btn.disabled=false;toast(/permiso|42501|row-level|policy/i.test(err.message||"")?"Solo quien organiza la salida o la junta pueden cambiarla. Díselo a ellos.":"No se ha podido guardar. ¿Tienes cobertura?")}}}
-const almPendientes=()=>{let ok=[];try{ok=JSON.parse(LS("ccm-almok")||"[]")}catch(e){}const ahora=Date.now();return D.salidas.filter(s=>s.estado!=="cancelada"&&!s.almuerzo_ok&&!ok.includes(s.id)&&(s.device===me.device||asis(s.id).some(a=>a.device===me.device&&a.estado==="voy"))&&(()=>{const t=new Date(s.fecha+"T"+((s.hora||"08:00").slice(0,5))+":00").getTime();return (ahora>t+4*3600e3||s.estado==="realizada")&&ahora<t+4*86400e3})()).slice(0,2)};
+const almPendientes=()=>{let ok=[];try{ok=JSON.parse(LS("ccm-almok")||"[]")}catch(e){}const ahora=Date.now();return D.salidas.filter(s=>s.estado!=="cancelada"&&s.estado!=="realizada"&&!ok.includes(s.id)&&(s.device===me.device||asis(s.id).some(a=>a.device===me.device&&a.estado==="voy"))&&(()=>{const t=new Date(s.fecha+"T"+((s.hora||"08:00").slice(0,5))+":00").getTime();return ahora>t+3*3600e3&&ahora<t+4*86400e3})()).slice(0,2)};
 const fijarAlm=async(sid,bar)=>{await api("rpc/fijar_almuerzo",{method:"POST",body:{p_sid:sid,p_bar:bar||""}});almHecho(sid);await recargar("salidas")};
 function formBarRapido(sid){$("pane").innerHTML=`<h2>🥖 Bar nuevo</h2><p class="muted" style="margin-top:0">Se guarda en los bares del club y queda como almuerzo de esta salida.</p><form class="f" id="fBr"><label>Nombre del bar<input id="brN" required maxlength="80" placeholder="Bar Ejemplo"></label><label>Pueblo<input id="brP" required maxlength="60"></label><button type="button" class="btn sm" id="brAqui">📍 Estamos aquí (guardar la ubicación)</button><span class="muted" id="brU"></span><p class="err" id="brE"></p><div class="btns"><button type="button" class="btn" data-close>Volver</button><button class="btn p">Guardar</button></div></form>`;$("sheet").classList.add("on");
   let lat=null,lon=null;$("brAqui").onclick=()=>navigator.geolocation?.getCurrentPosition(p=>{lat=+p.coords.latitude.toFixed(6);lon=+p.coords.longitude.toFixed(6);$("brU").textContent="✓ Ubicación guardada"},()=>$("brE").textContent="No se pudo leer la ubicación.",{enableHighAccuracy:true,timeout:15000});
@@ -709,6 +709,7 @@ function vSalida(id){
    <div class="ppl" style="margin-top:10px">${voy.map(a=>`<span>${esc(a.nombre)}${a.coche?" 🚗":""}${a.material?" · "+esc(a.material):""}</span>`).join("")}${qz.map(a=>`<span class="q">${esc(a.nombre)} (quizá)</span>`).join("")}${!voy.length&&!qz.length?`<span class="n">Nadie apuntado todavía</span>`:""}</div>
    ${s.estado!=="cancelada"?`<div class="btns" style="margin-top:12px"><button class="btn ${mia?.estado==="voy"?"p":""}" data-asis="voy">Voy</button><button class="btn ${mia?.estado==="quizas"?"p":""}" data-asis="quizas">Quizá</button><button class="btn ${mia?.estado==="no"?"p":""}" data-asis="no">No voy</button></div>
    ${mia?.estado==="voy"?`<div class="btns" style="margin-top:8px"><button class="btn sm" data-act="coche">${mia.coche?"Llevo coche ("+(mia.plazas_coche||0)+" plazas)":"¿Llevas coche?"}</button><button class="btn sm" data-act="material">${mia.material?"Llevo: "+esc(mia.material):"¿Qué material llevas?"}</button></div>`:""}`:""}</div>`;
+  {const t0=new Date(s.fecha+"T"+((s.hora||"08:00").slice(0,5))+":00").getTime();if(s.estado!=="cancelada"&&s.estado!=="realizada"&&empezada(s)&&Date.now()<t0+4*86400e3&&(puedo(s)||asis(s.id).some(a=>a.device===me.device&&a.estado==="voy")))h+=`<button class="btn acabar" data-acabars="${esc(s.id)}" style="width:100%;margin:4px 0 12px">🏁 Hemos acabado</button>`}
   h+=htmlCoches(s,voy,mia)+htmlValorar(s,mia);
   if(s.fecha<=hoyISO()&&s.estado!=="cancelada")h+=htmlResumen(s,voy);
   if(notasL(s.notas))h+=`<div class="card"><h3>Notas</h3><p style="margin:6px 0 0;white-space:pre-wrap">${esc(notasL(s.notas))}</p></div>`;
@@ -1735,6 +1736,7 @@ function ics(s){const d=s.fecha.replace(/-/g,""),h=(s.hora||"08:00").replace(":"
 function compartir(txt){if(navigator.share)navigator.share({text:txt}).catch(()=>{});else location.href="https://wa.me/?text="+encodeURIComponent(txt)}
 
 document.addEventListener("click",async e=>{
+  {const ac=e.target.closest("[data-acabars]");if(ac){formFin(ac.getAttribute("data-acabars"),true);return}}
   const go=e.target.closest("[data-go]");if(go&&!e.target.closest("button,a,input,label")){location.hash=go.dataset.go;return}
   const t=e.target.closest("button,[data-close]");if(!t)return;
   const sid=$("view").dataset.sid,s=D.salidas.find(x=>x.id===sid);
