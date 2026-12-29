@@ -1,6 +1,6 @@
 // Club Ciclista Montanejos: instalación, avisos y modo sin cobertura.
 // Con conexión siempre se usa lo último de internet; la copia guardada solo se usa si no hay cobertura.
-const V='ccm-v4',TILES='ccm-tiles',GPXC='ccm-gpx';
+const V='ccm-v5',TILES='ccm-tiles',GPXC='ccm-gpx';
 const SHELL=['./','index.html','app.css','app.js','config.js','manifest.json','logo-club.png','logo-carretera.png','logo-btt.png','logo-emtb.png','icon-192.png','https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css','https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(V).then(c=>Promise.all(SHELL.map(u=>c.add(u).catch(()=>{})))))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>![V,TILES,GPXC].includes(k)).map(k=>caches.delete(k)))).then(()=>self.clients.claim())));
