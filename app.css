@@ -334,3 +334,4 @@ html.grande #view,html.grande header,html.grande .pane{zoom:1.18}
 .item.hec{opacity:.55;cursor:pointer}.item.hec:active{opacity:.8}
 .btn.tarde{width:100%;margin-top:10px;background:#fff4e0;border:1.5px solid #f0b35a;color:#8a5300;font-weight:700}.wapre{white-space:pre-wrap;background:#e7f6dd;border-radius:12px;padding:10px 12px;font-size:13.5px;line-height:1.45;color:#1f2a1a}.nmed{font-size:12px;font-weight:700;color:#b07800;white-space:nowrap}
 .btn.actruta{width:100%;margin-top:10px;background:#eef6e6;border:1.5px solid #72b43a;color:#2f5f12;font-weight:700}
+.bici{border:1px solid #e3e6df;border-radius:14px;padding:10px 12px;margin:10px 0;background:#fbfcf9}.mrow{display:grid;grid-template-columns:1fr auto auto;gap:8px;align-items:center;padding:7px 0;border-top:1px solid #eef0ea;font-size:14px}.mrow .mkm{text-align:right;cursor:pointer}.mrow .btn.sm{min-height:32px;padding:0 10px}
