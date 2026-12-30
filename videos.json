@@ -78,5 +78,13 @@
   "titulo": "Nochevieja",
   "video": "videos/fornas-31.mp4",
   "poster": "videos/fornas-31.jpg"
+ },
+ {
+  "id": "fornas-31-campanadas",
+  "fecha": "2026-12-31",
+  "hora": "20:00",
+  "titulo": "Las campanadas del Fornás",
+  "video": "videos/fornas-31-campanadas.mp4",
+  "poster": "videos/fornas-31-campanadas.jpg"
  }
 ]
